@@ -117,6 +117,155 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
+    // Shared global corporation workspace synchronized across all authenticated users
+    match /corporations/global {
+      allow read, write: if false;
+
+      match /divisions/{divisionId} {
+        allow list: if isSignedIn();
+        allow get: if isSignedIn() && isValidId(divisionId);
+        allow create: if isSignedIn() &&
+                         isValidId(divisionId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'createdAt', 'updatedAt']) &&
+                         isValidDivision(incoming(), request.auth.uid);
+        allow update: if isSignedIn() &&
+                         isValidId(divisionId) &&
+                         isValidDivision(incoming(), existing().userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(divisionId);
+      }
+
+      match /instructors/{instructorId} {
+        allow list: if isSignedIn();
+        allow get: if isSignedIn() && isValidId(instructorId);
+        allow create: if isSignedIn() &&
+                         isValidId(instructorId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'fullName', 'qra', 'rank', 'division', 'role',
+                           'pinCode', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'fullName', 'qra', 'rank', 'division', 'role',
+                           'pinCode', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidInstructor(incoming(), request.auth.uid);
+        allow update: if isSignedIn() &&
+                         isValidId(instructorId) &&
+                         isValidInstructor(incoming(), existing().userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'fullName', 'qra', 'rank', 'division', 'role', 'pinCode', 'updatedAt'
+                         ]);
+        allow delete: if isSignedIn() && isValidId(instructorId);
+      }
+
+      match /questions/{questionId} {
+        allow list: if isSignedIn();
+        allow get: if isSignedIn() && isValidId(questionId);
+        allow create: if isSignedIn() &&
+                         isValidId(questionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'category', 'prompt', 'answer', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'category', 'prompt', 'answer', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidQuestion(incoming(), request.auth.uid);
+        allow update: if isSignedIn() &&
+                         isValidId(questionId) &&
+                         isValidQuestion(incoming(), existing().userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'category', 'prompt', 'answer', 'updatedAt'
+                         ]);
+        allow delete: if isSignedIn() && isValidId(questionId);
+      }
+
+      match /evaluations/{evaluationId} {
+        allow list: if isSignedIn();
+        allow get: if isSignedIn() && isValidId(evaluationId);
+        allow create: if isSignedIn() &&
+                         isValidId(evaluationId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'candidateName', 'candidateRank', 'division',
+                           'evaluatorName', 'evaluatorQra', 'theoreticalScorePercent',
+                           'correctCount', 'wrongCount', 'pendingCount', 'theoreticalStatus',
+                           'operationalStatus', 'questionResults', 'trashed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'candidateName', 'candidateRank', 'candidatePassportId', 'candidateRole', 'division',
+                           'evaluatorName', 'evaluatorQra', 'theoreticalScorePercent',
+                           'correctCount', 'wrongCount', 'pendingCount', 'theoreticalStatus',
+                           'theoreticalNotes', 'operationalStatus', 'operationalNotes',
+                           'questionResults', 'trashed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidEvaluation(incoming(), request.auth.uid);
+        allow update: if isSignedIn() &&
+                         isValidId(evaluationId) &&
+                         isValidEvaluation(incoming(), existing().userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'candidateName', 'candidateRank', 'candidatePassportId', 'candidateRole', 'division',
+                           'evaluatorName', 'evaluatorQra', 'theoreticalScorePercent',
+                           'correctCount', 'wrongCount', 'pendingCount', 'theoreticalStatus',
+                           'theoreticalNotes', 'operationalStatus', 'operationalNotes',
+                           'questionResults', 'trashed', 'updatedAt'
+                         ]);
+        allow delete: if isSignedIn() && isValidId(evaluationId);
+      }
+
+      match /settings/{settingId} {
+        allow list: if isSignedIn();
+        allow get: if isSignedIn() && isValidId(settingId);
+        allow create: if isSignedIn() &&
+                         isValidId(settingId) &&
+                         incoming().keys().hasAll(['userId', 'adminPin', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'adminPin', 'activeInstructorId', 'timerMode', 'timerDurationMinutes', 'departmentName', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSettings(incoming(), request.auth.uid);
+        allow update: if isSignedIn() &&
+                         isValidId(settingId) &&
+                         isValidSettings(incoming(), existing().userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'adminPin', 'activeInstructorId', 'timerMode', 'timerDurationMinutes', 'departmentName', 'updatedAt'
+                         ]);
+        allow delete: if isSignedIn() && isValidId(settingId);
+      }
+
+      match /personnel/{personnelId} {
+        allow list: if isSignedIn();
+        allow get: if isSignedIn() && isValidId(personnelId);
+        allow create: if isSignedIn() &&
+                         isValidId(personnelId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'fullName', 'rank', 'division', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'fullName', 'rank', 'passportId', 'role', 'status', 'division', 'sourceEvaluationId', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPersonnel(incoming(), request.auth.uid);
+        allow update: if isSignedIn() &&
+                         isValidId(personnelId) &&
+                         isValidPersonnel(incoming(), existing().userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'fullName', 'rank', 'passportId', 'role', 'status', 'division', 'sourceEvaluationId', 'updatedAt'
+                         ]);
+        allow delete: if isSignedIn() && isValidId(personnelId);
+      }
+    }
+
+    // Per-user private settings (activeInstructorId session isolation) & legacy migration read
     match /users/{userId} {
       allow read, write: if false;
 

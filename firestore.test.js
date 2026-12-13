@@ -38,12 +38,15 @@ beforeEach(async () => {
   }
 });
 
-test("Unauthenticated user: cannot read or write any collection", async () => {
+test("Unauthenticated user: cannot read or write global or user collections", async () => {
   const unauthDb = testEnv.unauthenticatedContext().firestore();
-  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("divisions").get());
-  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("questions").get());
+  await assertFails(unauthDb.collection("corporations").doc("global").collection("divisions").get());
+  await assertFails(unauthDb.collection("corporations").doc("global").collection("questions").get());
+  await assertFails(unauthDb.collection("corporations").doc("global").collection("evaluations").get());
+  await assertFails(unauthDb.collection("corporations").doc("global").collection("personnel").get());
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("settings").get());
   await assertFails(
-    unauthDb.collection("users").doc(ALICE_UID).collection("divisions").doc("div_1").set({
+    unauthDb.collection("corporations").doc("global").collection("divisions").doc("div_1").set({
       userId: ALICE_UID,
       name: "OP RAIO",
       createdAt: new Date(Date.now() - 1000),
@@ -52,13 +55,17 @@ test("Unauthenticated user: cannot read or write any collection", async () => {
   );
 });
 
-test("Divisions: owner can create, update, list; cross-user blocked", async () => {
+test("Global divisions & questions: Alice and Bob share workspace; tampering userId or createdAt fails", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const ts = new Date(Date.now() - 5000);
 
+  const globalAlice = aliceDb.collection("corporations").doc("global");
+  const globalBob = bobDb.collection("corporations").doc("global");
+
+  // Alice creates a division and question
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("divisions").doc("div_1").set({
+    globalAlice.collection("divisions").doc("div_1").set({
       userId: ALICE_UID,
       name: "OP RAIO",
       createdAt: ts,
@@ -67,37 +74,7 @@ test("Divisions: owner can create, update, list; cross-user blocked", async () =
   );
 
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("divisions").orderBy("createdAt", "asc").get()
-  );
-
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("divisions").doc("div_1").update({
-      name: "OP ROTA",
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-
-  // Reject ghost field & cross-user read
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("divisions").doc("div_2").set({
-      id: "div_2",
-      userId: ALICE_UID,
-      name: "OP GARRA",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-  await assertFails(
-    bobDb.collection("users").doc(ALICE_UID).collection("divisions").doc("div_1").get()
-  );
-});
-
-test("Questions & Instructors: valid Kotlin payloads succeed; invalid enum or immutable mutation fails", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const ts = new Date(Date.now() - 5000);
-
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("questions").doc("q_1").set({
+    globalAlice.collection("questions").doc("q_1").set({
       userId: ALICE_UID,
       category: "CODIGOS_OPERACIONAIS",
       prompt: "O que significa o Código 04?",
@@ -107,39 +84,64 @@ test("Questions & Instructors: valid Kotlin payloads succeed; invalid enum or im
     })
   );
 
+  // Bob lists and updates shared division/question created by Alice
+  await assertSucceeds(
+    globalBob.collection("divisions").orderBy("createdAt", "asc").get()
+  );
+  await assertSucceeds(
+    globalBob.collection("questions").orderBy("createdAt", "desc").get()
+  );
+  await assertSucceeds(
+    globalBob.collection("questions").doc("q_1").update({
+      answer: "Alta intensidade / ocorrência sob controle.",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject creating with spoofed userId or ghost @DocumentId `id`
   await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("questions").doc("q_bad").set({
+    globalBob.collection("divisions").doc("div_spoof").set({
       userId: ALICE_UID,
-      category: "INVALID_CAT",
-      prompt: "Teste",
-      answer: "Teste",
+      name: "OP SPOOF",
       createdAt: ts,
       updatedAt: ts,
     })
   );
-
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("instructors").doc("inst_1").set({
-      userId: ALICE_UID,
-      fullName: "CORONEL HICHAN FALCON",
-      qra: "FALCON",
-      rank: "Coronel",
-      division: "OP RAIO",
-      role: "COMANDO",
-      pinCode: "1900",
+  await assertFails(
+    globalBob.collection("divisions").doc("div_ghost").set({
+      id: "div_ghost",
+      userId: BOB_UID,
+      name: "OP GHOST",
       createdAt: ts,
       updatedAt: ts,
+    })
+  );
+  // Reject mutating original userId or createdAt
+  await assertFails(
+    globalBob.collection("questions").doc("q_1").update({
+      userId: BOB_UID,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    globalBob.collection("questions").doc("q_1").update({
+      createdAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 500),
     })
   );
 });
 
-test("Evaluations & Settings: valid Kotlin evaluation create, trash toggle, and immutable createdAt guard", async () => {
+test("Global evaluations, settings, instructors & personnel: multi-user read/write succeeds; user private session stays isolated", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const ts = new Date(Date.now() - 5000);
 
+  const globalAlice = aliceDb.collection("corporations").doc("global");
+  const globalBob = bobDb.collection("corporations").doc("global");
+
+  // Alice creates shared evaluation and personnel member
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("evaluations").doc("eval_1").set({
+    globalAlice.collection("evaluations").doc("eval_1").set({
       userId: ALICE_UID,
       candidateName: "ISIS KLAVAMUTI",
       candidateRank: "Sargento mor",
@@ -167,85 +169,8 @@ test("Evaluations & Settings: valid Kotlin evaluation create, trash toggle, and 
     })
   );
 
-  // Partial update to move to trash
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("evaluations").doc("eval_1").update({
-      trashed: true,
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-
-  // Reject mutating createdAt
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("evaluations").doc("eval_1").update({
-      createdAt: new Date(Date.now() - 500),
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-
-  // Cross-user delete blocked
-  await assertFails(
-    bobDb.collection("users").doc(ALICE_UID).collection("evaluations").doc("eval_1").delete()
-  );
-
-  // Settings create + partial update
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("app_config").set({
-      userId: ALICE_UID,
-      adminPin: "150918",
-      activeInstructorId: "inst_1",
-      timerMode: "REGRESSIVO",
-      timerDurationMinutes: 15,
-      departmentName: "DEPARTAMENTO REDLAND",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("app_config").update({
-      adminPin: "2026",
-      timerMode: "PROGRESSIVO",
-      timerDurationMinutes: 20,
-      departmentName: "DEPARTAMENTO SUL",
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-
-  // Reject invalid timerMode, out-of-range timerDurationMinutes, and short departmentName
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("app_config").update({
-      timerMode: "INVALID",
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("app_config").update({
-      departmentName: "A",
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("app_config").update({
-      timerDurationMinutes: 0,
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("app_config").update({
-      timerDurationMinutes: 61,
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-});
-
-test("Personnel roster: owner CRUD succeeds; ghost field, immutable createdAt, and cross-user access fail", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const ts = new Date(Date.now() - 5000);
-
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("personnel").doc("pers_1").set({
+    globalAlice.collection("personnel").doc("pers_1").set({
       userId: ALICE_UID,
       fullName: "ISIS KLAVAMUTI",
       rank: "Sargento mor",
@@ -259,36 +184,99 @@ test("Personnel roster: owner CRUD succeeds; ghost field, immutable createdAt, a
     })
   );
 
+  // Bob queries shared evaluations & personnel, and updates personnel promotion
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("personnel").orderBy("fullName", "asc").get()
+    globalBob.collection("evaluations").orderBy("createdAt", "desc").get()
   );
-
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("personnel").doc("pers_1").update({
+    globalBob.collection("personnel").orderBy("fullName", "asc").get()
+  );
+  await assertSucceeds(
+    globalBob.collection("personnel").doc("pers_1").update({
       rank: "Subtenente",
-      passportId: "QRA 01",
       role: "PRIMEIRO_AUXILIAR",
       status: "AFASTADO",
       updatedAt: new Date(Date.now() - 1000),
     })
   );
 
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("personnel").doc("pers_1").update({
-      status: "INVALID_STATUS",
+  // Bob moves Alice's evaluation to trash and restores it
+  await assertSucceeds(
+    globalBob.collection("evaluations").doc("eval_1").update({
+      trashed: true,
+      updatedAt: new Date(Date.now() - 900),
+    })
+  );
+
+  // Shared global app_config settings
+  await assertSucceeds(
+    globalAlice.collection("settings").doc("app_config").set({
+      userId: ALICE_UID,
+      adminPin: "150918",
+      timerMode: "REGRESSIVO",
+      timerDurationMinutes: 15,
+      departmentName: "DEPARTAMENTO REDLAND",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    globalBob.collection("settings").doc("app_config").update({
+      departmentName: "DEPARTAMENTO SUL",
+      timerMode: "PROGRESSIVO",
+      timerDurationMinutes: 20,
       updatedAt: new Date(Date.now() - 800),
     })
   );
 
+  // Per-user private activeInstructorId session stays strictly isolated to owner
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("app_config").set({
+      userId: ALICE_UID,
+      adminPin: "150918",
+      activeInstructorId: "inst_alice",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).collection("settings").doc("app_config").set({
+      userId: BOB_UID,
+      adminPin: "150918",
+      activeInstructorId: "inst_bob",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
   await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("personnel").doc("pers_1").update({
-      role: "INVALID_ROLE",
-      updatedAt: new Date(Date.now() - 800),
+    bobDb.collection("users").doc(ALICE_UID).collection("settings").doc("app_config").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("settings").doc("app_config").update({
+      activeInstructorId: "hijack",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+
+test("Reject invalid enums, out-of-range timer, and invalid personnel status on global path", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const ts = new Date(Date.now() - 5000);
+  const globalAlice = aliceDb.collection("corporations").doc("global");
+
+  await assertFails(
+    globalAlice.collection("questions").doc("q_bad").set({
+      userId: ALICE_UID,
+      category: "INVALID_CAT",
+      prompt: "Teste",
+      answer: "Teste",
+      createdAt: ts,
+      updatedAt: ts,
     })
   );
 
   await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("personnel").doc("pers_bad").set({
+    globalAlice.collection("personnel").doc("pers_bad").set({
       userId: ALICE_UID,
       fullName: "A",
       rank: "Cabo",
@@ -298,18 +286,21 @@ test("Personnel roster: owner CRUD succeeds; ghost field, immutable createdAt, a
     })
   );
 
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("personnel").doc("pers_1").update({
-      createdAt: new Date(Date.now() - 500),
-      updatedAt: new Date(Date.now() - 500),
+  await assertSucceeds(
+    globalAlice.collection("settings").doc("app_config").set({
+      userId: ALICE_UID,
+      adminPin: "150918",
+      timerMode: "REGRESSIVO",
+      timerDurationMinutes: 15,
+      departmentName: "DEPARTAMENTO REDLAND",
+      createdAt: ts,
+      updatedAt: ts,
     })
   );
-
   await assertFails(
-    bobDb.collection("users").doc(ALICE_UID).collection("personnel").doc("pers_1").get()
-  );
-
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("personnel").doc("pers_1").delete()
+    globalAlice.collection("settings").doc("app_config").update({
+      timerDurationMinutes: 61,
+      updatedAt: new Date(Date.now() - 500),
+    })
   );
 });

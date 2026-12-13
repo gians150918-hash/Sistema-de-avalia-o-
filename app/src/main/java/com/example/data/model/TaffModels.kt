@@ -5,6 +5,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
+import java.text.Normalizer
 
 enum class QuestionCategory(
     val code: String,
@@ -323,3 +324,174 @@ object DefaultOperationalSeeds {
             ),
     )
 }
+
+data class ImportQuestionsResult(
+    val importedCount: Int,
+    val skippedDuplicateCount: Int,
+)
+
+data class DuplicateQuestionAudit(
+    val duplicatePromptIds: Set<String> = emptySet(),
+    val duplicateAnswerIds: Set<String> = emptySet(),
+    val redundantPromptCopyIds: List<String> = emptyList(),
+) {
+    val repeatedGroupCount: Int
+        get() = redundantPromptCopyIds.size
+
+    val answerOnlyConflictCount: Int
+        get() = (duplicateAnswerIds - duplicatePromptIds).size
+
+    val hasAnyDuplicates: Boolean
+        get() = duplicatePromptIds.isNotEmpty() || duplicateAnswerIds.isNotEmpty()
+}
+
+data class BulkImportPreview(
+    val totalParsed: Int,
+    val uniqueNewCount: Int,
+    val duplicateCount: Int,
+)
+
+object QuestionDuplicateDetector {
+    private val diacriticsRegex = Regex("\\p{InCombiningDiacriticalMarks}+")
+    private val punctuationRegex = Regex("[?!.:;,()\\[\\]\"'«»\\-]+")
+    private val whitespaceRegex = Regex("\\s+")
+
+    fun normalize(raw: String): String {
+        val decomposed = Normalizer.normalize(raw.trim().lowercase(), Normalizer.Form.NFD)
+        val noAccents = diacriticsRegex.replace(decomposed, "")
+        val noPunct = punctuationRegex.replace(noAccents, " ")
+        return whitespaceRegex.replace(noPunct, " ").trim()
+    }
+
+    fun audit(questions: List<BankQuestion>): DuplicateQuestionAudit {
+        val promptGroups = questions
+            .groupBy { normalize(it.prompt) }
+            .filterKeys { it.isNotEmpty() }
+            .filterValues { it.size > 1 }
+
+        val duplicatePromptIds = mutableSetOf<String>()
+        val redundantPromptCopyIds = mutableListOf<String>()
+        promptGroups.values.forEach { group ->
+            group.forEach { if (it.id.isNotBlank()) duplicatePromptIds.add(it.id) }
+            val ordered = group.sortedWith(
+                compareBy<BankQuestion>(
+                    { it.createdAt?.seconds ?: Long.MAX_VALUE },
+                    { it.id },
+                )
+            )
+            ordered.drop(1).forEach { dup ->
+                if (dup.id.isNotBlank()) {
+                    redundantPromptCopyIds.add(dup.id)
+                }
+            }
+        }
+
+        val duplicateAnswerIds = questions
+            .groupBy { normalize(it.answer) }
+            .filterKeys { it.isNotEmpty() }
+            .filterValues { it.size > 1 }
+            .values
+            .flatten()
+            .mapNotNull { q -> q.id.takeIf { it.isNotBlank() } }
+            .toSet()
+
+        return DuplicateQuestionAudit(
+            duplicatePromptIds = duplicatePromptIds,
+            duplicateAnswerIds = duplicateAnswerIds,
+            redundantPromptCopyIds = redundantPromptCopyIds.distinct(),
+        )
+    }
+
+    fun findPromptMatch(
+        prompt: String,
+        questions: List<BankQuestion>,
+        excludeQuestionId: String? = null,
+    ): BankQuestion? {
+        val norm = normalize(prompt)
+        if (norm.length < 3) return null
+        return questions.firstOrNull {
+            it.id != excludeQuestionId && normalize(it.prompt) == norm
+        }
+    }
+
+    fun findAnswerMatch(
+        answer: String,
+        questions: List<BankQuestion>,
+        excludeQuestionId: String? = null,
+    ): BankQuestion? {
+        val norm = normalize(answer)
+        if (norm.length < 2) return null
+        return questions.firstOrNull {
+            it.id != excludeQuestionId && normalize(it.answer) == norm
+        }
+    }
+
+    fun parseBulkQaText(raw: String): List<Pair<String, String>> {
+        val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val results = mutableListOf<Pair<String, String>>()
+        var pendingPrompt: String? = null
+        for (line in lines) {
+            when {
+                '|' in line -> {
+                    val parts = line.split('|', limit = 2)
+                    if (parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                        results.add(parts[0].trim() to parts[1].trim())
+                    }
+                    pendingPrompt = null
+                }
+                line.startsWith("P:", ignoreCase = true) || line.startsWith("Pergunta:", ignoreCase = true) -> {
+                    pendingPrompt = line.substringAfter(':').trim()
+                }
+                (line.startsWith("R:", ignoreCase = true) || line.startsWith("Resposta:", ignoreCase = true)) && pendingPrompt != null -> {
+                    val ans = line.substringAfter(':').trim()
+                    if (pendingPrompt.isNotBlank() && ans.isNotBlank()) {
+                        results.add(pendingPrompt to ans)
+                    }
+                    pendingPrompt = null
+                }
+                line.startsWith("R .", ignoreCase = true) && pendingPrompt != null -> {
+                    val ans = line.removePrefix("R .").removePrefix("r .").trim()
+                    if (pendingPrompt.isNotBlank() && ans.isNotBlank()) {
+                        results.add(pendingPrompt to ans)
+                    }
+                    pendingPrompt = null
+                }
+                else -> {
+                    if (pendingPrompt == null) {
+                        pendingPrompt = line.replace(Regex("^\\d+[.)\\-]\\s*"), "")
+                    } else {
+                        results.add(pendingPrompt to line)
+                        pendingPrompt = null
+                    }
+                }
+            }
+        }
+        return results
+    }
+
+    fun previewBulkImport(raw: String, existingQuestions: List<BankQuestion>): BulkImportPreview {
+        val parsed = parseBulkQaText(raw).mapNotNull { (p, a) ->
+            val cp = p.trim().take(400)
+            val ca = a.trim().take(600)
+            if (cp.length >= 3 && ca.isNotEmpty()) cp to ca else null
+        }
+        if (parsed.isEmpty()) return BulkImportPreview(0, 0, 0)
+        val seenPrompts = existingQuestions.map { normalize(it.prompt) }.filter { it.isNotEmpty() }.toMutableSet()
+        var uniqueCount = 0
+        var duplicateCount = 0
+        parsed.forEach { (prompt, _) ->
+            val key = normalize(prompt)
+            if (key.isNotEmpty() && seenPrompts.add(key)) {
+                uniqueCount++
+            } else {
+                duplicateCount++
+            }
+        }
+        return BulkImportPreview(
+            totalParsed = parsed.size,
+            uniqueNewCount = uniqueCount,
+            duplicateCount = duplicateCount,
+        )
+    }
+}
+

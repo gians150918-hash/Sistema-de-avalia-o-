@@ -276,7 +276,6 @@ fun TaffAppContent(
                         QuestionBankScreen(
                             questions = questions,
                             adminUnlocked = adminUnlocked,
-                            currentAdminPin = settings.adminPin,
                             onUnlockAdmin = { pin -> viewModel.unlockAdmin(pin, settings.adminPin) },
                             onLockAdmin = { viewModel.lockAdmin() },
                             onSaveQuestion = { qId, cat, prompt, answer ->
@@ -286,6 +285,9 @@ fun TaffAppContent(
                                 viewModel.importQuestionsFromText(cat, rawText)
                             },
                             onDeleteQuestion = { qId -> viewModel.deleteQuestion(qId) },
+                            onRemoveDuplicateQuestions = { ids ->
+                                viewModel.removeDuplicateQuestions(ids)
+                            },
                             onBackHome = { navController.popBackStack(TaffRoutes.HOME, inclusive = false) },
                         )
                     }
@@ -331,22 +333,21 @@ fun TaffAppContent(
                                     division = div,
                                     role = role,
                                     pinCode = pin,
-                                    currentAdminPin = settings.adminPin,
                                 )
                             },
                             onLoginInstructor = { inst, pin ->
-                                viewModel.loginInstructor(inst, pin, settings.adminPin)
+                                viewModel.loginInstructor(inst, pin)
                             },
                             onLogoutInstructor = {
-                                viewModel.logoutInstructor(settings.adminPin)
+                                viewModel.logoutInstructor()
                             },
                             onDeleteInstructor = { instId ->
-                                viewModel.deleteInstructor(instId, settings.activeInstructorId, settings.adminPin)
+                                viewModel.deleteInstructor(instId, settings.activeInstructorId)
                             },
                             onUnlockAdmin = { pin -> viewModel.unlockAdmin(pin, settings.adminPin) },
                             onLockAdmin = { viewModel.lockAdmin() },
                             onUpdateAdminPin = { newPin ->
-                                viewModel.updateAdminPin(newPin, settings.activeInstructorId)
+                                viewModel.updateAdminPin(newPin)
                             },
                             onUpdateTimerSettings = { mode, durationMinutes ->
                                 viewModel.updateTimerSettings(mode, durationMinutes)

@@ -95,7 +95,7 @@ fun AuthScreen(
                 TacticalHeroBox {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Image(
-                            painter = painterResource(id = R.drawable.img_taff_hero_1797118539652),
+                            painter = painterResource(id = R.drawable.img_taff_hero),
                             contentDescription = "Painel de comando tático TAFF Operacional",
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -109,7 +109,7 @@ fun AuthScreen(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.ic_taff_emblem_1797118533937),
+                                painter = painterResource(id = R.drawable.ic_taff_emblem),
                                 contentDescription = "Brasão TAFF Operacional",
                                 modifier = Modifier
                                     .size(56.dp)

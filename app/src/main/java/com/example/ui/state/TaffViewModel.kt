@@ -14,6 +14,7 @@ import com.example.data.model.PersonnelMember
 import com.example.data.model.PersonnelRole
 import com.example.data.model.PersonnelStatus
 import com.example.data.model.QuestionCategory
+import com.example.data.model.QuestionDuplicateDetector
 import com.example.data.model.TimerMode
 import com.example.data.repository.TaffRepository
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -58,8 +60,12 @@ class TaffViewModel(
             .toUiStateFlow("Falha ao carregar histórico de candidatos")
 
     val settingsState: StateFlow<UiState<AppSettings>> =
-        repository.observeSettings(currentUserId)
-            .toUiStateFlow("Falha ao carregar configurações")
+        combine(
+            repository.observeSettings(currentUserId),
+            repository.observeUserActiveInstructorId(currentUserId),
+        ) { globalSettings, activeInstructorId ->
+            globalSettings.copy(activeInstructorId = activeInstructorId)
+        }.toUiStateFlow("Falha ao carregar configurações")
 
     val personnelState: StateFlow<UiState<List<PersonnelMember>>> =
         repository.observePersonnel(currentUserId)
@@ -133,7 +139,6 @@ class TaffViewModel(
         division: String,
         role: String,
         pinCode: String,
-        currentAdminPin: String,
         setAsActive: Boolean = true,
         onSuccess: () -> Unit = {},
     ) {
@@ -149,7 +154,7 @@ class TaffViewModel(
             ).fold(
                 onSuccess = { savedId ->
                     if (setAsActive) {
-                        repository.updateSettings(currentAdminPin, savedId)
+                        repository.setUserActiveInstructorId(savedId)
                     }
                     _feedback.tryEmit(
                         if (instructorId.isNullOrBlank()) "Perfil de instrutor criado e conectado."
@@ -162,10 +167,10 @@ class TaffViewModel(
         }
     }
 
-    fun loginInstructor(instructor: InstructorProfile, pinInput: String, currentAdminPin: String): Boolean {
+    fun loginInstructor(instructor: InstructorProfile, pinInput: String): Boolean {
         return if (pinInput.trim() == instructor.pinCode) {
             viewModelScope.launch {
-                repository.updateSettings(currentAdminPin, instructor.id)
+                repository.setUserActiveInstructorId(instructor.id)
             }
             _feedback.tryEmit("Conectado como ${instructor.fullName} (${instructor.qra}).")
             true
@@ -175,19 +180,19 @@ class TaffViewModel(
         }
     }
 
-    fun logoutInstructor(currentAdminPin: String) {
+    fun logoutInstructor() {
         viewModelScope.launch {
-            repository.updateSettings(currentAdminPin, null)
+            repository.setUserActiveInstructorId(null)
             _feedback.tryEmit("Sessão do instrutor encerrada.")
         }
     }
 
-    fun deleteInstructor(instructorId: String, activeInstructorId: String?, currentAdminPin: String) {
+    fun deleteInstructor(instructorId: String, activeInstructorId: String?) {
         viewModelScope.launch {
             repository.deleteInstructor(instructorId).fold(
                 onSuccess = {
                     if (activeInstructorId == instructorId) {
-                        repository.updateSettings(currentAdminPin, null)
+                        repository.setUserActiveInstructorId(null)
                     }
                     _feedback.tryEmit("Perfil de instrutor excluído.")
                 },
@@ -196,9 +201,9 @@ class TaffViewModel(
         }
     }
 
-    fun updateAdminPin(newPin: String, activeInstructorId: String?) {
+    fun updateAdminPin(newPin: String) {
         viewModelScope.launch {
-            repository.updateSettings(newPin, activeInstructorId).fold(
+            repository.updateAdminPin(newPin).fold(
                 onSuccess = { _feedback.tryEmit("PIN mestre atualizado.") },
                 onFailure = { e -> _feedback.tryEmit(e.localizedMessage ?: "Erro ao atualizar PIN.") }
             )
@@ -249,15 +254,24 @@ class TaffViewModel(
         rawText: String,
         onSuccess: () -> Unit = {},
     ) {
-        val parsed = parseBulkQaText(rawText)
+        val parsed = QuestionDuplicateDetector.parseBulkQaText(rawText)
         if (parsed.isEmpty()) {
             _feedback.tryEmit("Formato inválido. Use linhas 'Pergunta | Resposta' ou blocos P:/R:.")
             return
         }
         viewModelScope.launch {
             repository.importQuestions(category, parsed).fold(
-                onSuccess = { count ->
-                    _feedback.tryEmit("$count perguntas importadas para ${category.title}.")
+                onSuccess = { res ->
+                    val message = when {
+                        res.importedCount > 0 && res.skippedDuplicateCount > 0 ->
+                            "${res.importedCount} pergunta(s) importada(s) para ${category.title} (${res.skippedDuplicateCount} repetida(s) ignorada(s))."
+                        res.importedCount > 0 ->
+                            "${res.importedCount} pergunta(s) importada(s) para ${category.title}."
+                        res.skippedDuplicateCount > 0 ->
+                            "Todas as ${res.skippedDuplicateCount} pergunta(s) já existem no banco (0 importadas)."
+                        else -> "Nenhuma pergunta válida encontrada."
+                    }
+                    _feedback.tryEmit(message)
                     onSuccess()
                 },
                 onFailure = { e -> _feedback.tryEmit(e.localizedMessage ?: "Erro ao importar texto.") }
@@ -270,6 +284,21 @@ class TaffViewModel(
             repository.deleteQuestion(questionId).fold(
                 onSuccess = { _feedback.tryEmit("Pergunta removida.") },
                 onFailure = { e -> _feedback.tryEmit(e.localizedMessage ?: "Erro ao remover pergunta.") }
+            )
+        }
+    }
+
+    fun removeDuplicateQuestions(duplicateIds: List<String>) {
+        if (duplicateIds.isEmpty()) return
+        viewModelScope.launch {
+            repository.deleteQuestionsBatch(duplicateIds).fold(
+                onSuccess = { deleted ->
+                    _feedback.tryEmit(
+                        if (deleted > 0) "$deleted cópia(s) repetida(s) removida(s) do banco."
+                        else "Nenhuma pergunta repetida encontrada."
+                    )
+                },
+                onFailure = { e -> _feedback.tryEmit(e.localizedMessage ?: "Erro ao limpar perguntas repetidas.") }
             )
         }
     }
@@ -414,50 +443,6 @@ class TaffViewModel(
                 onFailure = { e -> _feedback.tryEmit(e.localizedMessage ?: "Erro ao sincronizar efetivos.") }
             )
         }
-    }
-
-    private fun parseBulkQaText(raw: String): List<Pair<String, String>> {
-        val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val results = mutableListOf<Pair<String, String>>()
-        // Format 1: "Pergunta | Resposta" or "Pergunta ; Resposta"
-        var pendingPrompt: String? = null
-        for (line in lines) {
-            when {
-                '|' in line -> {
-                    val parts = line.split('|', limit = 2)
-                    if (parts[0].isNotBlank() && parts[1].isNotBlank()) {
-                        results.add(parts[0].trim() to parts[1].trim())
-                    }
-                    pendingPrompt = null
-                }
-                line.startsWith("P:", ignoreCase = true) || line.startsWith("Pergunta:", ignoreCase = true) -> {
-                    pendingPrompt = line.substringAfter(':').trim()
-                }
-                (line.startsWith("R:", ignoreCase = true) || line.startsWith("Resposta:", ignoreCase = true)) && pendingPrompt != null -> {
-                    val ans = line.substringAfter(':').trim()
-                    if (pendingPrompt.isNotBlank() && ans.isNotBlank()) {
-                        results.add(pendingPrompt to ans)
-                    }
-                    pendingPrompt = null
-                }
-                line.startsWith("R .", ignoreCase = true) && pendingPrompt != null -> {
-                    val ans = line.removePrefix("R .").removePrefix("r .").trim()
-                    if (pendingPrompt.isNotBlank() && ans.isNotBlank()) {
-                        results.add(pendingPrompt to ans)
-                    }
-                    pendingPrompt = null
-                }
-                else -> {
-                    if (pendingPrompt == null) {
-                        pendingPrompt = line.replace(Regex("^\\d+[.)\\-]\\s*"), "")
-                    } else {
-                        results.add(pendingPrompt to line)
-                        pendingPrompt = null
-                    }
-                }
-            }
-        }
-        return results
     }
 
     private fun <T> Flow<T>.toUiStateFlow(fallbackMessage: String): StateFlow<UiState<T>> =

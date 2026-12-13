@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,9 +27,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +57,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.data.model.BankQuestion
 import com.example.data.model.QuestionCategory
+import com.example.data.model.QuestionDuplicateDetector
 import com.example.ui.components.AdminActiveBanner
 import com.example.ui.components.TacticalButtonOutline
 import com.example.ui.components.TacticalButtonRed
@@ -61,35 +66,48 @@ import com.example.ui.components.TacticalScaffoldContainer
 import com.example.ui.components.TacticalSectionHeader
 import com.example.ui.components.TacticalTextField
 import com.example.ui.components.TacticalTopBar
+import com.example.ui.theme.AmberWarn
 import com.example.ui.theme.BgCard
 import com.example.ui.theme.BgElevated
+import com.example.ui.theme.BgInput
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.RedPrimary
 import com.example.ui.theme.TextMain
 import com.example.ui.theme.TextMuted
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuestionBankScreen(
     questions: List<BankQuestion>,
     adminUnlocked: Boolean,
-    currentAdminPin: String,
     onUnlockAdmin: (String) -> Boolean,
     onLockAdmin: () -> Unit,
     onSaveQuestion: (questionId: String?, category: QuestionCategory, prompt: String, answer: String) -> Unit,
     onImportText: (category: QuestionCategory, rawText: String) -> Unit,
     onDeleteQuestion: (String) -> Unit,
+    onRemoveDuplicateQuestions: (List<String>) -> Unit,
     onBackHome: () -> Unit,
 ) {
     var selectedCategory by remember { mutableStateOf(QuestionCategory.REGRAS_RP) }
     var searchQuery by remember { mutableStateOf("") }
+    var filterOnlyDuplicates by remember { mutableStateOf(false) }
 
     var showQuestionDialog by remember { mutableStateOf(false) }
     var editingQuestion by remember { mutableStateOf<BankQuestion?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showAdminUnlockDialog by remember { mutableStateOf(false) }
+    var showCleanDuplicatesDialog by remember { mutableStateOf(false) }
 
-    val categoryQuestions = remember(questions, selectedCategory, searchQuery) {
-        questions.filter { it.category == selectedCategory.name }
+    val audit = remember(questions) { QuestionDuplicateDetector.audit(questions) }
+
+    val categoryQuestions = remember(questions, selectedCategory, searchQuery, filterOnlyDuplicates, audit) {
+        questions
+            .filter { it.category == selectedCategory.name }
+            .filter { q ->
+                !filterOnlyDuplicates ||
+                    q.id in audit.duplicatePromptIds ||
+                    q.id in audit.duplicateAnswerIds
+            }
             .filter { q ->
                 searchQuery.isBlank() ||
                     q.prompt.contains(searchQuery, ignoreCase = true) ||
@@ -117,7 +135,7 @@ fun QuestionBankScreen(
                 TacticalSectionHeader(
                     sectorCode = "SETOR OP-02",
                     title = "BANCO DE QUESTÕES",
-                    subtitle = "Administração de perguntas e respostas.",
+                    subtitle = "Banco global sincronizado • Verificação automática de repetições.",
                 )
 
                 if (adminUnlocked) {
@@ -137,7 +155,7 @@ fun QuestionBankScreen(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Você pode consultar livremente ou autenticar como administrador para adicionar, importar ou editar perguntas.",
+                                    text = "Você pode consultar o banco compartilhado livremente ou autenticar como administrador para adicionar, importar ou limpar questões.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextMuted,
                                 )
@@ -153,9 +171,99 @@ fun QuestionBankScreen(
                     }
                 }
 
+                if (audit.hasAnyDuplicates) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(BgCard)
+                            .border(1.dp, AmberWarn)
+                            .padding(16.dp)
+                            .testTag("duplicate_audit_banner"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Warning,
+                                contentDescription = "Alerta de duplicidade",
+                                tint = AmberWarn,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "AUDITORIA • REPETIÇÕES DETECTADAS",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AmberWarn,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+
+                        val summaryParts = buildList {
+                            if (audit.redundantPromptCopyIds.isNotEmpty()) {
+                                add("${audit.redundantPromptCopyIds.size} cópia(s) de pergunta repetida")
+                            }
+                            if (audit.answerOnlyConflictCount > 0) {
+                                add("${audit.answerOnlyConflictCount} questão(ões) com resposta idêntica")
+                            }
+                        }
+                        Text(
+                            text = summaryParts.joinToString(" • ").ifEmpty { "Foram detectados itens repetidos." },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextMain,
+                        )
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Surface(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable { filterOnlyDuplicates = !filterOnlyDuplicates }
+                                    .testTag("filter_duplicates_toggle"),
+                                color = if (filterOnlyDuplicates) AmberWarn.copy(alpha = 0.20f) else BgElevated,
+                                border = BorderStroke(1.dp, if (filterOnlyDuplicates) AmberWarn else BorderSubtle),
+                                shape = RoundedCornerShape(2.dp),
+                            ) {
+                                Text(
+                                    text = if (filterOnlyDuplicates) "MOSTRAR TODAS" else "FILTRAR REPETIDAS",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (filterOnlyDuplicates) AmberWarn else TextMain,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                )
+                            }
+                        }
+
+                        if (audit.redundantPromptCopyIds.isNotEmpty()) {
+                            if (adminUnlocked) {
+                                TacticalButtonOutline(
+                                    text = "LIMPAR REPETIDAS (${audit.redundantPromptCopyIds.size})",
+                                    icon = Icons.Filled.DeleteSweep,
+                                    iconTint = AmberWarn,
+                                    borderColor = AmberWarn,
+                                    onClick = { showCleanDuplicatesDialog = true },
+                                    testTag = "clean_duplicates_button",
+                                )
+                            } else {
+                                Text(
+                                    text = "Desbloqueie o modo Admin para remover cópias duplicadas automaticamente.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextMuted,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // 4 Category Cards (CAT-01..CAT-04)
                 QuestionCategory.entries.forEach { category ->
-                    val count = questions.count { it.category == category.name }
+                    val catList = questions.filter { it.category == category.name }
+                    val count = catList.size
+                    val catDuplicateCount = catList.count {
+                        it.id in audit.duplicatePromptIds || it.id in audit.duplicateAnswerIds
+                    }
                     val isSelected = selectedCategory == category
                     val shape = CutCornerShape(topEnd = 14.dp)
 
@@ -195,18 +303,38 @@ fun QuestionBankScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = RedPrimary,
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .background(if (isSelected) TextMain else BgElevated)
-                                        .border(1.dp, if (isSelected) TextMain else BorderSubtle)
-                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(
-                                        text = "$count PERGUNTAS",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isSelected) BgCard else TextMain,
-                                        fontWeight = FontWeight.Bold,
-                                    )
+                                    if (catDuplicateCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .background(AmberWarn.copy(alpha = 0.16f))
+                                                .border(1.dp, AmberWarn)
+                                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        ) {
+                                            Text(
+                                                text = "$catDuplicateCount REP.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = AmberWarn,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .background(if (isSelected) TextMain else BgElevated)
+                                            .border(1.dp, if (isSelected) TextMain else BorderSubtle)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    ) {
+                                        Text(
+                                            text = "$count PERGUNTAS",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isSelected) BgCard else TextMain,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
                                 }
                             }
                             Spacer(modifier = Modifier.height(6.dp))
@@ -300,18 +428,40 @@ fun QuestionBankScreen(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Nenhuma pergunta encontrada nesta categoria.",
+                                text = if (filterOnlyDuplicates) {
+                                    "Nenhuma pergunta ou resposta repetida nesta categoria."
+                                } else {
+                                    "Nenhuma pergunta encontrada nesta categoria."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextMuted,
                             )
                         }
                     } else {
                         categoryQuestions.forEachIndexed { idx, q ->
+                            val isDupPrompt = q.id in audit.duplicatePromptIds
+                            val isDupAnswer = q.id in audit.duplicateAnswerIds
+
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 12.dp),
                             ) {
+                                if (isDupPrompt || isDupAnswer) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.padding(bottom = 6.dp),
+                                    ) {
+                                        if (isDupPrompt) {
+                                            DuplicateBadge(text = "PERGUNTA REPETIDA")
+                                        }
+                                        if (isDupAnswer) {
+                                            DuplicateBadge(text = "RESPOSTA REPETIDA")
+                                        }
+                                    }
+                                }
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -378,6 +528,7 @@ fun QuestionBankScreen(
         QuestionEditorDialog(
             category = selectedCategory,
             initial = editingQuestion,
+            allQuestions = questions,
             onDismiss = { showQuestionDialog = false },
             onConfirm = { prompt, answer ->
                 onSaveQuestion(editingQuestion?.id, selectedCategory, prompt, answer)
@@ -389,10 +540,53 @@ fun QuestionBankScreen(
     if (showImportDialog) {
         ImportTextDialog(
             category = selectedCategory,
+            allQuestions = questions,
             onDismiss = { showImportDialog = false },
             onConfirm = { raw ->
                 onImportText(selectedCategory, raw)
                 showImportDialog = false
+            },
+        )
+    }
+
+    if (showCleanDuplicatesDialog) {
+        val countToRemove = audit.redundantPromptCopyIds.size
+        AlertDialog(
+            onDismissRequest = { showCleanDuplicatesDialog = false },
+            containerColor = BgCard,
+            title = {
+                Text(
+                    text = "LIMPAR PERGUNTAS REPETIDAS",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextMain,
+                )
+            },
+            text = {
+                Text(
+                    text = "Serão removidas $countToRemove cópia(s) repetida(s) do banco global, preservando automaticamente o registro mais antigo de cada pergunta.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextMuted,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRemoveDuplicateQuestions(audit.redundantPromptCopyIds)
+                        showCleanDuplicatesDialog = false
+                        filterOnlyDuplicates = false
+                    },
+                ) {
+                    Text(
+                        text = "REMOVER ($countToRemove)",
+                        color = AmberWarn,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCleanDuplicatesDialog = false }) {
+                    Text("CANCELAR", color = TextMuted)
+                }
             },
         )
     }
@@ -447,14 +641,39 @@ fun QuestionBankScreen(
 }
 
 @Composable
+private fun DuplicateBadge(text: String) {
+    Box(
+        modifier = Modifier
+            .background(AmberWarn.copy(alpha = 0.14f))
+            .border(1.dp, AmberWarn)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = AmberWarn,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
 private fun QuestionEditorDialog(
     category: QuestionCategory,
     initial: BankQuestion?,
+    allQuestions: List<BankQuestion>,
     onDismiss: () -> Unit,
     onConfirm: (String, String) -> Unit,
 ) {
     var prompt by remember(initial?.id) { mutableStateOf(initial?.prompt.orEmpty()) }
     var answer by remember(initial?.id) { mutableStateOf(initial?.answer.orEmpty()) }
+
+    val matchingPrompt = remember(prompt, allQuestions, initial?.id) {
+        QuestionDuplicateDetector.findPromptMatch(prompt, allQuestions, initial?.id)
+    }
+    val matchingAnswer = remember(answer, allQuestions, initial?.id) {
+        QuestionDuplicateDetector.findAnswerMatch(answer, allQuestions, initial?.id)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -467,7 +686,7 @@ private fun QuestionEditorDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 TacticalTextField(
                     label = "PERGUNTA",
                     value = prompt,
@@ -477,6 +696,31 @@ private fun QuestionEditorDialog(
                     minLines = 2,
                     testTag = "dialog_question_prompt",
                 )
+                if (matchingPrompt != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(AmberWarn.copy(alpha = 0.12f))
+                            .border(1.dp, AmberWarn)
+                            .padding(10.dp)
+                            .testTag("duplicate_prompt_warning"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Warning,
+                            contentDescription = "Pergunta repetida",
+                            tint = AmberWarn,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Pergunta já cadastrada em ${QuestionCategory.fromRaw(matchingPrompt.category).title}.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AmberWarn,
+                        )
+                    }
+                }
+
                 TacticalTextField(
                     label = "RESPOSTA ESPERADA",
                     value = answer,
@@ -486,6 +730,30 @@ private fun QuestionEditorDialog(
                     minLines = 3,
                     testTag = "dialog_question_answer",
                 )
+                if (matchingAnswer != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(AmberWarn.copy(alpha = 0.12f))
+                            .border(1.dp, AmberWarn)
+                            .padding(10.dp)
+                            .testTag("duplicate_answer_warning"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Warning,
+                            contentDescription = "Resposta repetida",
+                            tint = AmberWarn,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Resposta idêntica já existe em ${QuestionCategory.fromRaw(matchingAnswer.category).title} (\"${matchingAnswer.prompt.take(55)}\").",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AmberWarn,
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
@@ -510,10 +778,14 @@ private fun QuestionEditorDialog(
 @Composable
 private fun ImportTextDialog(
     category: QuestionCategory,
+    allQuestions: List<BankQuestion>,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
     var rawText by remember { mutableStateOf("") }
+    val preview = remember(rawText, allQuestions) {
+        QuestionDuplicateDetector.previewBulkImport(rawText, allQuestions)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -526,9 +798,9 @@ private fun ImportTextDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Cole perguntas no formato 'Pergunta | Resposta' (uma por linha) ou blocos 'P: ...' / 'R: ...'.",
+                    text = "Cole perguntas no formato 'Pergunta | Resposta' (uma por linha) ou blocos 'P: ...' / 'R: ...'. Repetidas serão ignoradas automaticamente.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextMuted,
                 )
@@ -541,6 +813,23 @@ private fun ImportTextDialog(
                     minLines = 6,
                     testTag = "dialog_import_raw_text",
                 )
+                if (rawText.isNotBlank() && preview.totalParsed > 0) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(BgInput)
+                            .border(1.dp, if (preview.duplicateCount > 0) AmberWarn else BorderSubtle)
+                            .padding(10.dp)
+                            .testTag("import_duplicate_preview"),
+                    ) {
+                        Text(
+                            text = "Detectadas: ${preview.totalParsed} • Novas: ${preview.uniqueNewCount} • Repetidas (puladas): ${preview.duplicateCount}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (preview.duplicateCount > 0) AmberWarn else TextMain,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
             }
         },
         confirmButton = {

@@ -194,7 +194,7 @@ fun TacticalTopBar(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.ic_taff_emblem_1797118533937),
+                    painter = painterResource(id = R.drawable.ic_taff_emblem),
                     contentDescription = "Emblema TAFF Operacional",
                     modifier = Modifier
                         .size(28.dp)

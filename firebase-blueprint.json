@@ -118,7 +118,7 @@
     },
     "AppSettings": {
       "title": "AppSettings",
-      "description": "Master admin PIN, active instructor session reference, and evaluation timer settings.",
+      "description": "Master admin PIN, active instructor session reference, timer settings, and department name.",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
@@ -170,29 +170,33 @@
     }
   },
   "firestore": {
-    "/users/{userId}/divisions/{divisionId}": {
+    "/corporations/global/divisions/{divisionId}": {
       "schema": { "$ref": "#/entities/Division" },
-      "description": "Operational divisions for evaluations and instructors."
+      "description": "Shared operational divisions across all authenticated users."
     },
-    "/users/{userId}/instructors/{instructorId}": {
+    "/corporations/global/instructors/{instructorId}": {
       "schema": { "$ref": "#/entities/InstructorProfile" },
-      "description": "Instructor profiles protected by individual password."
+      "description": "Shared instructor profiles protected by individual profile PIN."
     },
-    "/users/{userId}/questions/{questionId}": {
+    "/corporations/global/questions/{questionId}": {
       "schema": { "$ref": "#/entities/BankQuestion" },
-      "description": "Categorized Q&A bank for oral/written candidate evaluation."
+      "description": "Shared Q&A bank synchronized globally across all authenticated users."
     },
-    "/users/{userId}/evaluations/{evaluationId}": {
+    "/corporations/global/evaluations/{evaluationId}": {
       "schema": { "$ref": "#/entities/CandidateEvaluation" },
-      "description": "Candidate evaluation history records and trash."
+      "description": "Shared candidate evaluation history records and trash."
+    },
+    "/corporations/global/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Shared system admin PIN, timer parameters, and department footer."
+    },
+    "/corporations/global/personnel/{personnelId}": {
+      "schema": { "$ref": "#/entities/PersonnelMember" },
+      "description": "Shared operational personnel roster synchronized globally."
     },
     "/users/{userId}/settings/{settingId}": {
       "schema": { "$ref": "#/entities/AppSettings" },
-      "description": "System admin PIN and active instructor reference."
-    },
-    "/users/{userId}/personnel/{personnelId}": {
-      "schema": { "$ref": "#/entities/PersonnelMember" },
-      "description": "Personnel roster auto-populated from evaluations and managed by Admin."
+      "description": "Per-user active instructor session preference isolated by Google UID."
     }
   }
 }

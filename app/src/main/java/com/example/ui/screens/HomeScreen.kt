@@ -79,7 +79,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.ic_taff_emblem_1797118533937),
+                                painter = painterResource(id = R.drawable.ic_taff_emblem),
                                 contentDescription = "Brasão TAFF Operacional",
                                 modifier = Modifier
                                     .size(62.dp)

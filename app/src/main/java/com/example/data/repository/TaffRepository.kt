@@ -10,17 +10,21 @@ import com.example.data.model.CandidateEvaluation
 import com.example.data.model.DefaultOperationalSeeds
 import com.example.data.model.Division
 import com.example.data.model.EvaluationQuestionRecord
+import com.example.data.model.ImportQuestionsResult
 import com.example.data.model.InstructorProfile
 import com.example.data.model.OperationalStatus
 import com.example.data.model.PersonnelMember
 import com.example.data.model.PersonnelRole
 import com.example.data.model.PersonnelStatus
 import com.example.data.model.QuestionCategory
+import com.example.data.model.QuestionDuplicateDetector
 import com.example.data.model.TheoreticalStatus
 import com.example.data.model.TimerMode
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -49,10 +53,22 @@ class TaffRepository(
         auth.currentUser?.uid
             ?: throw IllegalStateException("Usuário precisa estar autenticado com Google.")
 
+    private fun globalDoc(): DocumentReference =
+        db.collection("corporations").document(GLOBAL_CORP_ID)
+
+    private fun globalCol(name: String): CollectionReference =
+        globalDoc().collection(name)
+
+    private fun globalSettingsDoc(): DocumentReference =
+        globalCol("settings").document(SETTINGS_DOC_ID)
+
+    private fun userSettingsDoc(uid: String): DocumentReference =
+        db.collection("users").document(uid).collection("settings").document(SETTINGS_DOC_ID)
+
     fun observeDivisions(userId: String): Flow<List<Division>> = flow {
-        val path = "users/$userId/divisions"
+        val path = "$GLOBAL_PATH/divisions"
         emitAll(
-            db.collection("users").document(userId).collection("divisions")
+            globalCol("divisions")
                 .orderBy("createdAt", Query.Direction.ASCENDING)
                 .snapshots()
                 .map { snapshot ->
@@ -63,9 +79,9 @@ class TaffRepository(
     }
 
     fun observeInstructors(userId: String): Flow<List<InstructorProfile>> = flow {
-        val path = "users/$userId/instructors"
+        val path = "$GLOBAL_PATH/instructors"
         emitAll(
-            db.collection("users").document(userId).collection("instructors")
+            globalCol("instructors")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .snapshots()
                 .map { snapshot ->
@@ -76,9 +92,9 @@ class TaffRepository(
     }
 
     fun observeQuestions(userId: String): Flow<List<BankQuestion>> = flow {
-        val path = "users/$userId/questions"
+        val path = "$GLOBAL_PATH/questions"
         emitAll(
-            db.collection("users").document(userId).collection("questions")
+            globalCol("questions")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .snapshots()
                 .map { snapshot ->
@@ -89,9 +105,9 @@ class TaffRepository(
     }
 
     fun observeEvaluations(userId: String): Flow<List<CandidateEvaluation>> = flow {
-        val path = "users/$userId/evaluations"
+        val path = "$GLOBAL_PATH/evaluations"
         emitAll(
-            db.collection("users").document(userId).collection("evaluations")
+            globalCol("evaluations")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .snapshots()
                 .map { snapshot ->
@@ -102,10 +118,9 @@ class TaffRepository(
     }
 
     fun observeSettings(userId: String): Flow<AppSettings> = flow {
-        val path = "users/$userId/settings/$SETTINGS_DOC_ID"
+        val path = "$GLOBAL_PATH/settings/$SETTINGS_DOC_ID"
         emitAll(
-            db.collection("users").document(userId)
-                .collection("settings").document(SETTINGS_DOC_ID)
+            globalSettingsDoc()
                 .snapshots()
                 .map { snapshot ->
                     if (snapshot.exists()) {
@@ -119,10 +134,26 @@ class TaffRepository(
         )
     }
 
-    fun observePersonnel(userId: String): Flow<List<PersonnelMember>> = flow {
-        val path = "users/$userId/personnel"
+    fun observeUserActiveInstructorId(userId: String): Flow<String?> = flow {
+        val path = "users/$userId/settings/$SETTINGS_DOC_ID"
         emitAll(
-            db.collection("users").document(userId).collection("personnel")
+            userSettingsDoc(userId)
+                .snapshots()
+                .map { snapshot ->
+                    if (snapshot.exists()) {
+                        snapshot.getString("activeInstructorId")?.takeIf { it.isNotBlank() }
+                    } else {
+                        null
+                    }
+                }
+                .catch { handleFlowError(it, OperationType.GET, path, userId) }
+        )
+    }
+
+    fun observePersonnel(userId: String): Flow<List<PersonnelMember>> = flow {
+        val path = "$GLOBAL_PATH/personnel"
+        emitAll(
+            globalCol("personnel")
                 .orderBy("fullName", Query.Direction.ASCENDING)
                 .snapshots()
                 .map { snapshot ->
@@ -141,7 +172,9 @@ class TaffRepository(
     suspend fun ensureSeededDefaults(): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.success(Unit)
         return try {
-            val divCol = db.collection("users").document(uid).collection("divisions")
+            migrateLegacyUserToGlobalIfNeeded(uid)
+
+            val divCol = globalCol("divisions")
             val existingDivs = divCol.limit(1).get().await()
             if (existingDivs.isEmpty) {
                 val batch = db.batch()
@@ -160,7 +193,7 @@ class TaffRepository(
                 batch.commit().await()
             }
 
-            val qCol = db.collection("users").document(uid).collection("questions")
+            val qCol = globalCol("questions")
             val existingQs = qCol.limit(1).get().await()
             if (existingQs.isEmpty) {
                 val batch = db.batch()
@@ -181,8 +214,7 @@ class TaffRepository(
                 batch.commit().await()
             }
 
-            val settingsRef = db.collection("users").document(uid)
-                .collection("settings").document(SETTINGS_DOC_ID)
+            val settingsRef = globalSettingsDoc()
             val existingSettings = settingsRef.get().await()
             if (!existingSettings.exists()) {
                 settingsRef.set(
@@ -205,7 +237,7 @@ class TaffRepository(
                 ).await()
             }
 
-            val personnelCol = db.collection("users").document(uid).collection("personnel")
+            val personnelCol = globalCol("personnel")
             val existingPersonnel = personnelCol.limit(1).get().await()
             if (existingPersonnel.isEmpty) {
                 syncPersonnelFromEvaluationsInternal(uid)
@@ -214,18 +246,76 @@ class TaffRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "users/$uid/seed")
+            handleFirestoreError(e, OperationType.WRITE, "$GLOBAL_PATH/seed")
             Result.failure(e)
         }
     }
 
+    private suspend fun migrateLegacyUserToGlobalIfNeeded(uid: String) {
+        val globalHasQuestions = !globalCol("questions").limit(1).get().await().isEmpty
+        val globalHasDivisions = !globalCol("divisions").limit(1).get().await().isEmpty
+        val globalHasPersonnel = !globalCol("personnel").limit(1).get().await().isEmpty
+        val globalHasEvaluations = !globalCol("evaluations").limit(1).get().await().isEmpty
+        if (globalHasQuestions || globalHasDivisions || globalHasPersonnel || globalHasEvaluations) {
+            return
+        }
+
+        val userRoot = db.collection("users").document(uid)
+        val collectionsToCopy = listOf("divisions", "instructors", "questions", "evaluations", "personnel")
+        collectionsToCopy.forEach { colName ->
+            val oldDocs = userRoot.collection(colName).get().await().documents
+            if (oldDocs.isNotEmpty()) {
+                oldDocs.chunked(BATCH_WRITE_LIMIT).forEach { chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { doc ->
+                        val data = doc.data?.toMutableMap() ?: return@forEach
+                        data.remove("id")
+                        data["userId"] = uid
+                        data["createdAt"] = doc.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()
+                        data["updatedAt"] = doc.getTimestamp("updatedAt") ?: FieldValue.serverTimestamp()
+                        val targetRef = globalCol(colName).document(doc.id)
+                        batch.set(targetRef, data)
+                    }
+                    batch.commit().await()
+                }
+            }
+        }
+
+        val oldSettings = userSettingsDoc(uid).get().await()
+        if (oldSettings.exists() && !globalSettingsDoc().get().await().exists()) {
+            val rawPin = oldSettings.getString("adminPin")?.takeIf { it.length in 4..20 }
+                ?.let { if (it == AppSettings.LEGACY_ADMIN_PIN) AppSettings.DEFAULT_ADMIN_PIN else it }
+                ?: AppSettings.DEFAULT_ADMIN_PIN
+            val rawMode = TimerMode.fromRaw(oldSettings.getString("timerMode").orEmpty()).name
+            val rawMinutes = ((oldSettings.get("timerDurationMinutes") as? Number)?.toInt()
+                ?: AppSettings.DEFAULT_TIMER_MINUTES)
+                .coerceIn(AppSettings.MIN_TIMER_MINUTES, AppSettings.MAX_TIMER_MINUTES)
+                .toLong()
+            val rawDept = oldSettings.getString("departmentName")
+                ?.trim()
+                ?.takeIf { it.length in 2..60 }
+                ?: AppSettings.DEFAULT_DEPARTMENT_NAME
+            globalSettingsDoc().set(
+                mapOf(
+                    "userId" to uid,
+                    "adminPin" to rawPin,
+                    "timerMode" to rawMode,
+                    "timerDurationMinutes" to rawMinutes,
+                    "departmentName" to rawDept,
+                    "createdAt" to (oldSettings.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+        }
+    }
+
     suspend fun createDivision(name: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/divisions"
+        var docPath = "$GLOBAL_PATH/divisions"
         return try {
             val uid = requireUserId()
             val cleanName = name.trim().uppercase()
             require(cleanName.length in 2..50) { "Nome da divisão deve ter entre 2 e 50 caracteres." }
-            val ref = db.collection("users").document(uid).collection("divisions").document()
+            val ref = globalCol("divisions").document()
             docPath = ref.path
             ref.set(
                 mapOf(
@@ -245,11 +335,11 @@ class TaffRepository(
     }
 
     suspend fun deleteDivision(divisionId: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/divisions/$divisionId"
+        var docPath = "$GLOBAL_PATH/divisions/$divisionId"
         return try {
-            val uid = requireUserId()
+            requireUserId()
             require(divisionId.isNotBlank()) { "ID da divisão inválido." }
-            val ref = db.collection("users").document(uid).collection("divisions").document(divisionId)
+            val ref = globalCol("divisions").document(divisionId)
             docPath = ref.path
             ref.delete().await()
             Result.success(Unit)
@@ -270,7 +360,7 @@ class TaffRepository(
         role: String,
         pinCode: String,
     ): Result<String> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/instructors"
+        var docPath = "$GLOBAL_PATH/instructors"
         return try {
             val uid = requireUserId()
             val cleanName = fullName.trim().uppercase()
@@ -287,7 +377,7 @@ class TaffRepository(
             require(cleanRole.length in 1..50) { "Função na divisão é obrigatória." }
             require(cleanPin.length in 4..30) { "Senha do perfil deve ter mínimo de 4 caracteres." }
 
-            val col = db.collection("users").document(uid).collection("instructors")
+            val col = globalCol("instructors")
             if (instructorId.isNullOrBlank()) {
                 val ref = col.document()
                 docPath = ref.path
@@ -331,11 +421,11 @@ class TaffRepository(
     }
 
     suspend fun deleteInstructor(instructorId: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/instructors/$instructorId"
+        var docPath = "$GLOBAL_PATH/instructors/$instructorId"
         return try {
-            val uid = requireUserId()
+            requireUserId()
             require(instructorId.isNotBlank()) { "ID inválido." }
-            val ref = db.collection("users").document(uid).collection("instructors").document(instructorId)
+            val ref = globalCol("instructors").document(instructorId)
             docPath = ref.path
             ref.delete().await()
             Result.success(Unit)
@@ -353,7 +443,7 @@ class TaffRepository(
         prompt: String,
         answer: String,
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/questions"
+        var docPath = "$GLOBAL_PATH/questions"
         return try {
             val uid = requireUserId()
             val cleanPrompt = prompt.trim()
@@ -361,7 +451,7 @@ class TaffRepository(
             require(cleanPrompt.length in 3..400) { "Pergunta deve ter entre 3 e 400 caracteres." }
             require(cleanAnswer.length in 1..600) { "Resposta deve ter entre 1 e 600 caracteres." }
 
-            val col = db.collection("users").document(uid).collection("questions")
+            val col = globalCol("questions")
             if (questionId.isNullOrBlank()) {
                 val ref = col.document()
                 docPath = ref.path
@@ -400,8 +490,8 @@ class TaffRepository(
     suspend fun importQuestions(
         category: QuestionCategory,
         items: List<Pair<String, String>>,
-    ): Result<Int> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/questions"
+    ): Result<ImportQuestionsResult> {
+        val docPath = "$GLOBAL_PATH/questions"
         return try {
             val uid = requireUserId()
             val validItems = items.mapNotNull { (p, a) ->
@@ -410,24 +500,53 @@ class TaffRepository(
                 if (cp.length >= 3 && ca.isNotEmpty()) cp to ca else null
             }
             require(validItems.isNotEmpty()) { "Nenhuma pergunta válida encontrada no texto." }
-            val col = db.collection("users").document(uid).collection("questions")
-            val batch = db.batch()
-            validItems.take(50).forEach { (prompt, answer) ->
-                val ref = col.document()
-                batch.set(
-                    ref,
-                    mapOf(
-                        "userId" to uid,
-                        "category" to category.name,
-                        "prompt" to prompt,
-                        "answer" to answer,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp(),
-                    )
-                )
+
+            val col = globalCol("questions")
+            val existingSnap = col.get().await()
+            val seenNormalizedPrompts = existingSnap.documents
+                .mapNotNull { it.getString("prompt") }
+                .map { QuestionDuplicateDetector.normalize(it) }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+
+            val uniqueToInsert = mutableListOf<Pair<String, String>>()
+            var skippedDuplicates = 0
+            validItems.forEach { pair ->
+                val normPrompt = QuestionDuplicateDetector.normalize(pair.first)
+                if (normPrompt.isNotEmpty() && seenNormalizedPrompts.add(normPrompt)) {
+                    uniqueToInsert.add(pair)
+                } else {
+                    skippedDuplicates++
+                }
             }
-            batch.commit().await()
-            Result.success(validItems.take(50).size)
+
+            if (uniqueToInsert.isNotEmpty()) {
+                uniqueToInsert.chunked(BATCH_WRITE_LIMIT).forEach { chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { (prompt, answer) ->
+                        val ref = col.document()
+                        batch.set(
+                            ref,
+                            mapOf(
+                                "userId" to uid,
+                                "category" to category.name,
+                                "prompt" to prompt,
+                                "answer" to answer,
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp(),
+                            )
+                        )
+                    }
+                    batch.commit().await()
+                }
+            }
+
+            Result.success(
+                ImportQuestionsResult(
+                    importedCount = uniqueToInsert.size,
+                    skippedDuplicateCount = skippedDuplicates,
+                )
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -437,14 +556,38 @@ class TaffRepository(
     }
 
     suspend fun deleteQuestion(questionId: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/questions/$questionId"
+        var docPath = "$GLOBAL_PATH/questions/$questionId"
         return try {
-            val uid = requireUserId()
+            requireUserId()
             require(questionId.isNotBlank()) { "ID inválido." }
-            val ref = db.collection("users").document(uid).collection("questions").document(questionId)
+            val ref = globalCol("questions").document(questionId)
             docPath = ref.path
             ref.delete().await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteQuestionsBatch(questionIds: List<String>): Result<Int> {
+        val docPath = "$GLOBAL_PATH/questions"
+        return try {
+            requireUserId()
+            val validIds = questionIds.filter { it.isNotBlank() }.distinct()
+            if (validIds.isEmpty()) return Result.success(0)
+
+            val col = globalCol("questions")
+            validIds.chunked(BATCH_WRITE_LIMIT).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { id ->
+                    batch.delete(col.document(id))
+                }
+                batch.commit().await()
+            }
+            Result.success(validIds.size)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -467,7 +610,7 @@ class TaffRepository(
         operationalNotes: String?,
         questionResults: List<EvaluationQuestionRecord>,
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/evaluations"
+        var docPath = "$GLOBAL_PATH/evaluations"
         return try {
             val uid = requireUserId()
             val cleanName = candidateName.trim().uppercase()
@@ -500,7 +643,7 @@ class TaffRepository(
             val scorePercent = ((correctCount * 100.0) / total).toInt().coerceIn(0, 100)
             val theoreticalStatus = if (scorePercent >= 70) TheoreticalStatus.APROVADO else TheoreticalStatus.REPROVADO
 
-            val col = db.collection("users").document(uid).collection("evaluations")
+            val col = globalCol("evaluations")
             val savedEvaluationId: String
             if (evaluationId.isNullOrBlank()) {
                 val ref = col.document()
@@ -574,11 +717,11 @@ class TaffRepository(
     }
 
     suspend fun setEvaluationTrashed(evaluationId: String, trashed: Boolean): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/evaluations/$evaluationId"
+        var docPath = "$GLOBAL_PATH/evaluations/$evaluationId"
         return try {
-            val uid = requireUserId()
+            requireUserId()
             require(evaluationId.isNotBlank()) { "ID inválido." }
-            val ref = db.collection("users").document(uid).collection("evaluations").document(evaluationId)
+            val ref = globalCol("evaluations").document(evaluationId)
             docPath = ref.path
             ref.update(
                 mapOf(
@@ -596,11 +739,11 @@ class TaffRepository(
     }
 
     suspend fun deleteEvaluationPermanently(evaluationId: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/evaluations/$evaluationId"
+        var docPath = "$GLOBAL_PATH/evaluations/$evaluationId"
         return try {
-            val uid = requireUserId()
+            requireUserId()
             require(evaluationId.isNotBlank()) { "ID inválido." }
-            val ref = db.collection("users").document(uid).collection("evaluations").document(evaluationId)
+            val ref = globalCol("evaluations").document(evaluationId)
             docPath = ref.path
             ref.delete().await()
             Result.success(Unit)
@@ -612,24 +755,55 @@ class TaffRepository(
         }
     }
 
-    suspend fun updateSettings(
-        adminPin: String,
-        activeInstructorId: String?,
-    ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/settings/$SETTINGS_DOC_ID"
+    suspend fun updateAdminPin(adminPin: String): Result<Unit> {
+        var docPath = "$GLOBAL_PATH/settings/$SETTINGS_DOC_ID"
         return try {
             val uid = requireUserId()
             val cleanPin = adminPin.trim()
             require(cleanPin.length in 4..20) { "PIN mestre deve ter entre 4 e 20 caracteres." }
-            val cleanInst = activeInstructorId?.trim()?.takeIf { it.isNotEmpty() }
 
-            val ref = db.collection("users").document(uid)
-                .collection("settings").document(SETTINGS_DOC_ID)
+            val ref = globalSettingsDoc()
+            docPath = ref.path
+            val exists = ref.get().await().exists()
+            if (exists) {
+                ref.update(
+                    mapOf(
+                        "adminPin" to cleanPin,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                ).await()
+            } else {
+                ref.set(
+                    mapOf(
+                        "userId" to uid,
+                        "adminPin" to cleanPin,
+                        "timerMode" to TimerMode.REGRESSIVO.name,
+                        "timerDurationMinutes" to AppSettings.DEFAULT_TIMER_MINUTES.toLong(),
+                        "departmentName" to AppSettings.DEFAULT_DEPARTMENT_NAME,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun setUserActiveInstructorId(activeInstructorId: String?): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/settings/$SETTINGS_DOC_ID"
+        return try {
+            val uid = requireUserId()
+            val cleanInst = activeInstructorId?.trim()?.takeIf { it.isNotEmpty() }
+            val ref = userSettingsDoc(uid)
             docPath = ref.path
             val exists = ref.get().await().exists()
             if (exists) {
                 val payload = mutableMapOf<String, Any>(
-                    "adminPin" to cleanPin,
                     "updatedAt" to FieldValue.serverTimestamp(),
                 )
                 payload["activeInstructorId"] = cleanInst ?: FieldValue.delete()
@@ -637,10 +811,8 @@ class TaffRepository(
             } else {
                 val payload = mapOf<String, Any?>(
                     "userId" to uid,
-                    "adminPin" to cleanPin,
+                    "adminPin" to AppSettings.DEFAULT_ADMIN_PIN,
                     "activeInstructorId" to cleanInst,
-                    "timerMode" to TimerMode.REGRESSIVO.name,
-                    "timerDurationMinutes" to AppSettings.DEFAULT_TIMER_MINUTES.toLong(),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ).filterValues { it != null } as Map<String, Any>
@@ -659,15 +831,14 @@ class TaffRepository(
         mode: TimerMode,
         durationMinutes: Int,
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/settings/$SETTINGS_DOC_ID"
+        var docPath = "$GLOBAL_PATH/settings/$SETTINGS_DOC_ID"
         return try {
             val uid = requireUserId()
             require(durationMinutes in AppSettings.MIN_TIMER_MINUTES..AppSettings.MAX_TIMER_MINUTES) {
                 "Duração do cronômetro deve estar entre ${AppSettings.MIN_TIMER_MINUTES} e ${AppSettings.MAX_TIMER_MINUTES} minutos."
             }
 
-            val ref = db.collection("users").document(uid)
-                .collection("settings").document(SETTINGS_DOC_ID)
+            val ref = globalSettingsDoc()
             docPath = ref.path
             val exists = ref.get().await().exists()
             if (exists) {
@@ -701,7 +872,7 @@ class TaffRepository(
     }
 
     suspend fun updateDepartmentName(departmentName: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/settings/$SETTINGS_DOC_ID"
+        var docPath = "$GLOBAL_PATH/settings/$SETTINGS_DOC_ID"
         return try {
             val uid = requireUserId()
             val cleanDepartment = departmentName.trim().uppercase()
@@ -709,8 +880,7 @@ class TaffRepository(
                 "Nome do departamento deve ter entre 2 e 60 caracteres."
             }
 
-            val ref = db.collection("users").document(uid)
-                .collection("settings").document(SETTINGS_DOC_ID)
+            val ref = globalSettingsDoc()
             docPath = ref.path
             val exists = ref.get().await().exists()
             if (exists) {
@@ -751,7 +921,7 @@ class TaffRepository(
         status: PersonnelStatus,
         division: String,
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/personnel"
+        var docPath = "$GLOBAL_PATH/personnel"
         return try {
             val uid = requireUserId()
             val cleanName = fullName.trim().uppercase()
@@ -763,7 +933,7 @@ class TaffRepository(
             require(cleanRank.length in 1..50) { "Patente ou graduação é obrigatória." }
             require(cleanDiv.length in 1..50) { "Divisão operacional é obrigatória." }
 
-            val col = db.collection("users").document(uid).collection("personnel")
+            val col = globalCol("personnel")
             if (personnelId.isNullOrBlank()) {
                 val ref = col.document()
                 docPath = ref.path
@@ -809,13 +979,13 @@ class TaffRepository(
         role: PersonnelRole,
         status: PersonnelStatus,
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/personnel/$personnelId"
+        var docPath = "$GLOBAL_PATH/personnel/$personnelId"
         return try {
-            val uid = requireUserId()
+            requireUserId()
             val cleanRank = rank.trim()
             require(personnelId.isNotBlank()) { "ID do efetivo inválido." }
             require(cleanRank.length in 1..50) { "Patente ou graduação é obrigatória." }
-            val ref = db.collection("users").document(uid).collection("personnel").document(personnelId)
+            val ref = globalCol("personnel").document(personnelId)
             docPath = ref.path
             ref.update(
                 mapOf(
@@ -835,11 +1005,11 @@ class TaffRepository(
     }
 
     suspend fun deletePersonnelMember(personnelId: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/personnel/$personnelId"
+        var docPath = "$GLOBAL_PATH/personnel/$personnelId"
         return try {
-            val uid = requireUserId()
+            requireUserId()
             require(personnelId.isNotBlank()) { "ID do efetivo inválido." }
-            val ref = db.collection("users").document(uid).collection("personnel").document(personnelId)
+            val ref = globalCol("personnel").document(personnelId)
             docPath = ref.path
             ref.delete().await()
             Result.success(Unit)
@@ -861,7 +1031,7 @@ class TaffRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "users/$uid/personnel")
+            handleFirestoreError(e, OperationType.WRITE, "$GLOBAL_PATH/personnel")
             Result.failure(e)
         }
     }
@@ -875,7 +1045,7 @@ class TaffRepository(
         division: String,
         evaluationId: String,
     ) {
-        val col = db.collection("users").document(uid).collection("personnel")
+        val col = globalCol("personnel")
         val matches = col.whereEqualTo("fullName", fullName).get().await()
         val existingDoc = matches.documents.firstOrNull {
             it.getString("division").orEmpty().equals(division, ignoreCase = true)
@@ -914,7 +1084,7 @@ class TaffRepository(
     }
 
     private suspend fun syncPersonnelFromEvaluationsInternal(uid: String): Int {
-        val evalSnap = db.collection("users").document(uid).collection("evaluations")
+        val evalSnap = globalCol("evaluations")
             .whereEqualTo("trashed", false)
             .get()
             .await()
@@ -925,7 +1095,7 @@ class TaffRepository(
 
         if (evaluations.isEmpty()) return 0
 
-        val personnelCol = db.collection("users").document(uid).collection("personnel")
+        val personnelCol = globalCol("personnel")
         val existingSnap = personnelCol.get().await()
         val existingMap = existingSnap.documents.associateBy { doc ->
             val n = doc.getString("fullName").orEmpty().trim().uppercase()
@@ -935,7 +1105,8 @@ class TaffRepository(
 
         val seenKeys = mutableSetOf<String>()
         var syncedCount = 0
-        val batch = db.batch()
+        val pendingOps = mutableListOf<(com.google.firebase.firestore.WriteBatch) -> Unit>()
+
         evaluations.forEach { eval ->
             val cleanName = eval.candidateName.trim().uppercase()
             val cleanRank = eval.candidateRank.trim()
@@ -962,7 +1133,8 @@ class TaffRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ).filterValues { it != null } as Map<String, Any>
-                batch.set(personnelCol.document(), payload)
+                val docRef = personnelCol.document()
+                pendingOps.add { batch -> batch.set(docRef, payload) }
                 syncedCount++
             } else {
                 val currentRank = existing.getString("rank").orEmpty()
@@ -984,14 +1156,18 @@ class TaffRepository(
                     if (cleanSourceId != null) {
                         updatePayload["sourceEvaluationId"] = cleanSourceId
                     }
-                    batch.update(existing.reference, updatePayload)
+                    pendingOps.add { batch -> batch.update(existing.reference, updatePayload) }
                     syncedCount++
                 }
             }
         }
 
-        if (syncedCount > 0) {
-            batch.commit().await()
+        if (pendingOps.isNotEmpty()) {
+            pendingOps.chunked(BATCH_WRITE_LIMIT).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { apply -> apply(batch) }
+                batch.commit().await()
+            }
         }
         return syncedCount
     }
@@ -1014,6 +1190,9 @@ class TaffRepository(
     }
 
     companion object {
+        const val GLOBAL_CORP_ID = "global"
+        const val GLOBAL_PATH = "corporations/global"
         const val SETTINGS_DOC_ID = "app_config"
+        private const val BATCH_WRITE_LIMIT = 400
     }
 }
