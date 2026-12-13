@@ -1,0 +1,6 @@
+{
+  "name": "TAFF Operacional",
+  "description": "Sistema Interno de Avaliação Física e Operacional",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,267 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidDivision(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 50 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInstructor(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80 &&
+             data.qra is string && data.qra.size() >= 1 && data.qra.size() <= 40 &&
+             data.rank is string && data.rank.size() >= 1 && data.rank.size() <= 50 &&
+             data.division is string && data.division.size() >= 1 && data.division.size() <= 50 &&
+             data.role is string && data.role.size() >= 1 && data.role.size() <= 50 &&
+             data.pinCode is string && data.pinCode.size() >= 4 && data.pinCode.size() <= 30 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidQuestion(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.category in ['REGRAS_RP', 'REGRAS_DP', 'CODIGOS_OPERACIONAIS', 'INFRACOES'] &&
+             data.prompt is string && data.prompt.size() >= 3 && data.prompt.size() <= 400 &&
+             data.answer is string && data.answer.size() >= 1 && data.answer.size() <= 600 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPersonnelRole(role) {
+      return role in [
+        'PRIMEIRO_COMANDO', 'SEGUNDO_COMANDO', 'TERCEIRO_COMANDO',
+        'PRIMEIRO_AUXILIAR', 'SEGUNDO_AUXILIAR', 'TERCEIRO_AUXILIAR',
+        'EFETIVO', 'ESTAGIARIO'
+      ];
+    }
+
+    function isValidPersonnelStatus(status) {
+      return status in ['ATIVO', 'AFASTADO'];
+    }
+
+    function isValidEvaluation(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.candidateName is string && data.candidateName.size() >= 2 && data.candidateName.size() <= 80 &&
+             data.candidateRank is string && data.candidateRank.size() >= 1 && data.candidateRank.size() <= 50 &&
+             (!('candidatePassportId' in data) || (data.candidatePassportId is string && data.candidatePassportId.size() <= 30)) &&
+             (!('candidateRole' in data) || isValidPersonnelRole(data.candidateRole)) &&
+             data.division is string && data.division.size() >= 1 && data.division.size() <= 50 &&
+             data.evaluatorName is string && data.evaluatorName.size() >= 2 && data.evaluatorName.size() <= 80 &&
+             data.evaluatorQra is string && data.evaluatorQra.size() >= 1 && data.evaluatorQra.size() <= 40 &&
+             data.theoreticalScorePercent is int && data.theoreticalScorePercent >= 0 && data.theoreticalScorePercent <= 100 &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100 &&
+             data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 100 &&
+             data.pendingCount is int && data.pendingCount >= 0 && data.pendingCount <= 100 &&
+             data.theoreticalStatus in ['APROVADO', 'REPROVADO'] &&
+             (!('theoreticalNotes' in data) || (data.theoreticalNotes is string && data.theoreticalNotes.size() <= 500)) &&
+             data.operationalStatus in ['APROVADO', 'REPROVADO', 'EM_AVALIACAO'] &&
+             (!('operationalNotes' in data) || (data.operationalNotes is string && data.operationalNotes.size() <= 500)) &&
+             data.questionResults is list && data.questionResults.size() <= 40 &&
+             (data.questionResults.size() == 0 || data.questionResults[0] is map) &&
+             data.trashed is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSettings(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.adminPin is string && data.adminPin.size() >= 4 && data.adminPin.size() <= 20 &&
+             (!('activeInstructorId' in data) || (data.activeInstructorId is string && data.activeInstructorId.size() <= 128)) &&
+             (!('timerMode' in data) || data.timerMode in ['REGRESSIVO', 'PROGRESSIVO']) &&
+             (!('timerDurationMinutes' in data) || (data.timerDurationMinutes is int && data.timerDurationMinutes >= 1 && data.timerDurationMinutes <= 60)) &&
+             (!('departmentName' in data) || (data.departmentName is string && data.departmentName.size() >= 2 && data.departmentName.size() <= 60)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPersonnel(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80 &&
+             data.rank is string && data.rank.size() >= 1 && data.rank.size() <= 50 &&
+             (!('passportId' in data) || (data.passportId is string && data.passportId.size() <= 30)) &&
+             data.division is string && data.division.size() >= 1 && data.division.size() <= 50 &&
+             (!('role' in data) || isValidPersonnelRole(data.role)) &&
+             (!('status' in data) || isValidPersonnelStatus(data.status)) &&
+             (!('sourceEvaluationId' in data) || (data.sourceEvaluationId is string && data.sourceEvaluationId.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /divisions/{divisionId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(divisionId);
+        allow create: if isOwner(userId) &&
+                         isValidId(divisionId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'createdAt', 'updatedAt']) &&
+                         isValidDivision(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(divisionId) &&
+                         isValidDivision(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(divisionId);
+      }
+
+      match /instructors/{instructorId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(instructorId);
+        allow create: if isOwner(userId) &&
+                         isValidId(instructorId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'fullName', 'qra', 'rank', 'division', 'role',
+                           'pinCode', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'fullName', 'qra', 'rank', 'division', 'role',
+                           'pinCode', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidInstructor(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(instructorId) &&
+                         isValidInstructor(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'fullName', 'qra', 'rank', 'division', 'role', 'pinCode', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(instructorId);
+      }
+
+      match /questions/{questionId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(questionId);
+        allow create: if isOwner(userId) &&
+                         isValidId(questionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'category', 'prompt', 'answer', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'category', 'prompt', 'answer', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidQuestion(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(questionId) &&
+                         isValidQuestion(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'category', 'prompt', 'answer', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(questionId);
+      }
+
+      match /evaluations/{evaluationId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(evaluationId);
+        allow create: if isOwner(userId) &&
+                         isValidId(evaluationId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'candidateName', 'candidateRank', 'division',
+                           'evaluatorName', 'evaluatorQra', 'theoreticalScorePercent',
+                           'correctCount', 'wrongCount', 'pendingCount', 'theoreticalStatus',
+                           'operationalStatus', 'questionResults', 'trashed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'candidateName', 'candidateRank', 'candidatePassportId', 'candidateRole', 'division',
+                           'evaluatorName', 'evaluatorQra', 'theoreticalScorePercent',
+                           'correctCount', 'wrongCount', 'pendingCount', 'theoreticalStatus',
+                           'theoreticalNotes', 'operationalStatus', 'operationalNotes',
+                           'questionResults', 'trashed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidEvaluation(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(evaluationId) &&
+                         isValidEvaluation(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'candidateName', 'candidateRank', 'candidatePassportId', 'candidateRole', 'division',
+                           'evaluatorName', 'evaluatorQra', 'theoreticalScorePercent',
+                           'correctCount', 'wrongCount', 'pendingCount', 'theoreticalStatus',
+                           'theoreticalNotes', 'operationalStatus', 'operationalNotes',
+                           'questionResults', 'trashed', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(evaluationId);
+      }
+
+      match /settings/{settingId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(settingId);
+        allow create: if isOwner(userId) &&
+                         isValidId(settingId) &&
+                         incoming().keys().hasAll(['userId', 'adminPin', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'adminPin', 'activeInstructorId', 'timerMode', 'timerDurationMinutes', 'departmentName', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSettings(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(settingId) &&
+                         isValidSettings(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'adminPin', 'activeInstructorId', 'timerMode', 'timerDurationMinutes', 'departmentName', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(settingId);
+      }
+
+      match /personnel/{personnelId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(personnelId);
+        allow create: if isOwner(userId) &&
+                         isValidId(personnelId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'fullName', 'rank', 'division', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'fullName', 'rank', 'passportId', 'role', 'status', 'division', 'sourceEvaluationId', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPersonnel(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(personnelId) &&
+                         isValidPersonnel(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'fullName', 'rank', 'passportId', 'role', 'status', 'division', 'sourceEvaluationId', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(personnelId);
+      }
+    }
+  }
+}

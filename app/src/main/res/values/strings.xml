@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">TAFF Operacional</string>
+    <string name="app_subtitle">Sistema Interno de Avaliação</string>
+    <string name="kicker_system">SISTEMA INTERNO // UNIDADE OPERACIONAL</string>
+    <string name="back_button">VOLTAR</string>
+    <string name="auth_title">ACESSO RESTRITO</string>
+    <string name="auth_subtitle">Autentique-se com sua conta Google institucional para sincronizar avaliações, pontuações e banco de questões.</string>
+    <string name="auth_sign_in_google">ENTRAR COM GOOGLE</string>
+    <string name="auth_sign_out">ENCERRAR SESSÃO</string>
+    <string name="menu_taff_code">MÓD-01 // PRIORITÁRIO</string>
+    <string name="menu_taff_title">AVALIAÇÃO FÍSICA (TAFF)</string>
+    <string name="menu_taff_desc">Cronômetro tático, contagem de repetições, corrida 12 min e registro de aptidão física.</string>
+    <string name="menu_exam_code">MÓD-02 // DOUTRINA</string>
+    <string name="menu_exam_title">SIMULADO OPERACIONAL</string>
+    <string name="menu_exam_desc">Prova cronometrada por setor com gabarito comentado e cálculo de aproveitamento.</string>
+    <string name="menu_stats_code">MÓD-03 // HISTÓRICO</string>
+    <string name="menu_stats_title">PAINEL DE DESEMPENHO</string>
+    <string name="menu_stats_desc">Estatísticas gerais, taxa de aprovação, médias e histórico detalhado sincronizado.</string>
+    <string name="menu_admin_code">MÓD-04 // ADMINISTRAÇÃO</string>
+    <string name="menu_admin_title">BANCO &amp; PARÂMETROS</string>
+    <string name="menu_admin_desc">Gerencie questões customizadas do simulado e os índices mínimos do TAFF.</string>
+</resources>

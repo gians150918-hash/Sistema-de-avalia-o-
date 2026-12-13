@@ -1,0 +1,198 @@
+{
+  "entities": {
+    "Division": {
+      "title": "Division",
+      "description": "Operational division (e.g., OP RAIO, OP ROTA).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "createdAt", "updatedAt"]
+    },
+    "InstructorProfile": {
+      "title": "InstructorProfile",
+      "description": "Evaluator/instructor profile with division, rank, and profile PIN.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "qra": { "type": "string" },
+        "rank": { "type": "string" },
+        "division": { "type": "string" },
+        "role": { "type": "string" },
+        "pinCode": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "fullName",
+        "qra",
+        "rank",
+        "division",
+        "role",
+        "pinCode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BankQuestion": {
+      "title": "BankQuestion",
+      "description": "Question and expected answer inside one of the 4 operational categories.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": {
+          "type": "string",
+          "enum": ["REGRAS_RP", "REGRAS_DP", "CODIGOS_OPERACIONAIS", "INFRACOES"]
+        },
+        "prompt": { "type": "string" },
+        "answer": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "prompt", "answer", "createdAt", "updatedAt"]
+    },
+    "CandidateEvaluation": {
+      "title": "CandidateEvaluation",
+      "description": "Recorded candidate theoretical + operational evaluation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "candidateName": { "type": "string" },
+        "candidateRank": { "type": "string" },
+        "candidatePassportId": { "type": "string" },
+        "candidateRole": {
+          "type": "string",
+          "enum": [
+            "PRIMEIRO_COMANDO",
+            "SEGUNDO_COMANDO",
+            "TERCEIRO_COMANDO",
+            "PRIMEIRO_AUXILIAR",
+            "SEGUNDO_AUXILIAR",
+            "TERCEIRO_AUXILIAR",
+            "EFETIVO",
+            "ESTAGIARIO"
+          ]
+        },
+        "division": { "type": "string" },
+        "evaluatorName": { "type": "string" },
+        "evaluatorQra": { "type": "string" },
+        "theoreticalScorePercent": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "wrongCount": { "type": "integer" },
+        "pendingCount": { "type": "integer" },
+        "theoreticalStatus": { "type": "string", "enum": ["APROVADO", "REPROVADO"] },
+        "theoreticalNotes": { "type": "string" },
+        "operationalStatus": {
+          "type": "string",
+          "enum": ["APROVADO", "REPROVADO", "EM_AVALIACAO"]
+        },
+        "operationalNotes": { "type": "string" },
+        "questionResults": { "type": "array" },
+        "trashed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "candidateName",
+        "candidateRank",
+        "division",
+        "evaluatorName",
+        "evaluatorQra",
+        "theoreticalScorePercent",
+        "correctCount",
+        "wrongCount",
+        "pendingCount",
+        "theoreticalStatus",
+        "operationalStatus",
+        "questionResults",
+        "trashed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Master admin PIN, active instructor session reference, and evaluation timer settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "adminPin": { "type": "string" },
+        "activeInstructorId": { "type": "string" },
+        "timerMode": {
+          "type": "string",
+          "enum": ["REGRESSIVO", "PROGRESSIVO"]
+        },
+        "timerDurationMinutes": { "type": "integer" },
+        "departmentName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "adminPin", "createdAt", "updatedAt"]
+    },
+    "PersonnelMember": {
+      "title": "PersonnelMember",
+      "description": "Operational personnel roster entry with full name, rank, and division.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "rank": { "type": "string" },
+        "passportId": { "type": "string" },
+        "role": {
+          "type": "string",
+          "enum": [
+            "PRIMEIRO_COMANDO",
+            "SEGUNDO_COMANDO",
+            "TERCEIRO_COMANDO",
+            "PRIMEIRO_AUXILIAR",
+            "SEGUNDO_AUXILIAR",
+            "TERCEIRO_AUXILIAR",
+            "EFETIVO",
+            "ESTAGIARIO"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ATIVO", "AFASTADO"]
+        },
+        "division": { "type": "string" },
+        "sourceEvaluationId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "rank", "division", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/divisions/{divisionId}": {
+      "schema": { "$ref": "#/entities/Division" },
+      "description": "Operational divisions for evaluations and instructors."
+    },
+    "/users/{userId}/instructors/{instructorId}": {
+      "schema": { "$ref": "#/entities/InstructorProfile" },
+      "description": "Instructor profiles protected by individual password."
+    },
+    "/users/{userId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/BankQuestion" },
+      "description": "Categorized Q&A bank for oral/written candidate evaluation."
+    },
+    "/users/{userId}/evaluations/{evaluationId}": {
+      "schema": { "$ref": "#/entities/CandidateEvaluation" },
+      "description": "Candidate evaluation history records and trash."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "System admin PIN and active instructor reference."
+    },
+    "/users/{userId}/personnel/{personnelId}": {
+      "schema": { "$ref": "#/entities/PersonnelMember" },
+      "description": "Personnel roster auto-populated from evaluations and managed by Admin."
+    }
+  }
+}
