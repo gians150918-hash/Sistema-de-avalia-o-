@@ -296,6 +296,7 @@ fun TaffAppContent(
                         HistoryScreen(
                             divisions = divisions,
                             evaluations = evaluations,
+                            personnel = personnel,
                             adminUnlocked = adminUnlocked,
                             onUnlockAdmin = { pin -> viewModel.unlockAdmin(pin, settings.adminPin) },
                             onLockAdmin = { viewModel.lockAdmin() },
@@ -307,7 +308,12 @@ fun TaffAppContent(
                             },
                             onMoveToTrash = { id -> viewModel.moveEvaluationToTrash(id) },
                             onRestoreEvaluation = { id -> viewModel.restoreEvaluation(id) },
-                            onDeletePermanently = { id -> viewModel.deleteEvaluationPermanently(id) },
+                            onDeletePermanently = { id, personnelIdsToRemove ->
+                                viewModel.deleteEvaluationPermanently(id, personnelIdsToRemove)
+                            },
+                            onEmptyTrash = { evalIds, personnelIdsToRemove ->
+                                viewModel.emptyTrash(evalIds, personnelIdsToRemove)
+                            },
                             onShowMessage = { msg -> viewModel.showFeedback(msg) },
                             onNavigateToSettings = { navController.navigate(TaffRoutes.SETTINGS) },
                             onBackHome = { navController.popBackStack(TaffRoutes.HOME, inclusive = false) },

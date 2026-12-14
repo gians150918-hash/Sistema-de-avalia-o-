@@ -495,3 +495,33 @@ object QuestionDuplicateDetector {
     }
 }
 
+data class DeleteEvaluationsResult(
+    val deletedEvaluationsCount: Int,
+    val deletedPersonnelCount: Int,
+)
+
+object EvaluationPersonnelLinker {
+    fun findLinkedPersonnel(
+        evaluationsToDelete: List<CandidateEvaluation>,
+        personnel: List<PersonnelMember>,
+    ): List<PersonnelMember> {
+        if (evaluationsToDelete.isEmpty() || personnel.isEmpty()) return emptyList()
+        val targetEvalIds = evaluationsToDelete.mapNotNull { it.id.takeIf { id -> id.isNotBlank() } }.toSet()
+        val targetNameDivKeys = evaluationsToDelete.mapNotNull { eval ->
+            val name = QuestionDuplicateDetector.normalize(eval.candidateName)
+            val div = QuestionDuplicateDetector.normalize(eval.division)
+            if (name.isNotEmpty() && div.isNotEmpty()) "$name|$div" else null
+        }.toSet()
+
+        return personnel.filter { member ->
+            if (member.id.isBlank()) return@filter false
+            val linkedBySource = !member.sourceEvaluationId.isNullOrBlank() &&
+                member.sourceEvaluationId in targetEvalIds
+            val memberKey = "${QuestionDuplicateDetector.normalize(member.fullName)}|${QuestionDuplicateDetector.normalize(member.division)}"
+            val linkedByNameDiv = memberKey in targetNameDivKeys
+            linkedBySource || linkedByNameDiv
+        }.distinctBy { it.id }
+    }
+}
+
+

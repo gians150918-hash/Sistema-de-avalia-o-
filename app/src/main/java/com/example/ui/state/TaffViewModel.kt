@@ -361,11 +361,42 @@ class TaffViewModel(
         }
     }
 
-    fun deleteEvaluationPermanently(evaluationId: String) {
+    fun deleteEvaluationPermanently(
+        evaluationId: String,
+        personnelIdsToRemove: List<String> = emptyList(),
+    ) {
         viewModelScope.launch {
-            repository.deleteEvaluationPermanently(evaluationId).fold(
-                onSuccess = { _feedback.tryEmit("Registro excluído permanentemente.") },
+            repository.deleteEvaluationPermanently(evaluationId, personnelIdsToRemove).fold(
+                onSuccess = { res ->
+                    val message = if (res.deletedPersonnelCount > 0) {
+                        "Avaliação excluída e efetivo removido da lista."
+                    } else {
+                        "Avaliação excluída permanentemente."
+                    }
+                    _feedback.tryEmit(message)
+                },
                 onFailure = { e -> _feedback.tryEmit(e.localizedMessage ?: "Erro ao excluir registro.") }
+            )
+        }
+    }
+
+    fun emptyTrash(
+        evaluationIds: List<String>,
+        personnelIdsToRemove: List<String> = emptyList(),
+    ) {
+        if (evaluationIds.isEmpty()) return
+        viewModelScope.launch {
+            repository.deleteEvaluationsPermanentlyBatch(evaluationIds, personnelIdsToRemove).fold(
+                onSuccess = { res ->
+                    val message = when {
+                        res.deletedPersonnelCount > 0 ->
+                            "Lixeira esvaziada (${res.deletedEvaluationsCount} avaliação(ões) e ${res.deletedPersonnelCount} efetivo(s) removidos)."
+                        else ->
+                            "Lixeira esvaziada (${res.deletedEvaluationsCount} avaliação(ões) removida(s))."
+                    }
+                    _feedback.tryEmit(message)
+                },
+                onFailure = { e -> _feedback.tryEmit(e.localizedMessage ?: "Erro ao esvaziar lixeira.") }
             )
         }
     }

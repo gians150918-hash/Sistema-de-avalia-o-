@@ -23,9 +23,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -33,12 +33,17 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,7 +58,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.CandidateEvaluation
 import com.example.data.model.Division
+import com.example.data.model.EvaluationPersonnelLinker
 import com.example.data.model.OperationalStatus
+import com.example.data.model.PersonnelMember
 import com.example.data.model.PersonnelRole
 import com.example.data.model.QuestionMark
 import com.example.data.model.TheoreticalStatus
@@ -85,10 +92,17 @@ import com.example.ui.theme.TextMuted
 import java.text.SimpleDateFormat
 import java.util.Locale
 
+private sealed interface PendingAdminAction {
+    data object NewDivision : PendingAdminAction
+    data class PermanentDelete(val evaluation: CandidateEvaluation) : PendingAdminAction
+    data object EmptyTrash : PendingAdminAction
+}
+
 @Composable
 fun HistoryScreen(
     divisions: List<Division>,
     evaluations: List<CandidateEvaluation>,
+    personnel: List<PersonnelMember>,
     adminUnlocked: Boolean,
     onUnlockAdmin: (String) -> Boolean,
     onLockAdmin: () -> Unit,
@@ -97,7 +111,8 @@ fun HistoryScreen(
     onEditEvaluation: (CandidateEvaluation) -> Unit,
     onMoveToTrash: (String) -> Unit,
     onRestoreEvaluation: (String) -> Unit,
-    onDeletePermanently: (String) -> Unit,
+    onDeletePermanently: (evaluationId: String, personnelIdsToRemove: List<String>) -> Unit,
+    onEmptyTrash: (evaluationIds: List<String>, personnelIdsToRemove: List<String>) -> Unit,
     onShowMessage: (String) -> Unit,
     onNavigateToSettings: () -> Unit,
     onBackHome: () -> Unit,
@@ -109,8 +124,12 @@ fun HistoryScreen(
     var expandedId by remember { mutableStateOf<String?>(null) }
     var showNewDivisionDialog by remember { mutableStateOf(false) }
     var showAdminUnlockDialog by remember { mutableStateOf(false) }
-    var pendingNewDivisionAfterUnlock by remember { mutableStateOf(false) }
+    var pendingAdminAction by remember { mutableStateOf<PendingAdminAction?>(null) }
     var divisionToDelete by remember { mutableStateOf<Division?>(null) }
+
+    var evaluationToTrash by remember { mutableStateOf<CandidateEvaluation?>(null) }
+    var evaluationToDeletePermanently by remember { mutableStateOf<CandidateEvaluation?>(null) }
+    var showEmptyTrashConfirmDialog by remember { mutableStateOf(false) }
 
     val dateFormatter = remember { SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")) }
 
@@ -125,6 +144,25 @@ fun HistoryScreen(
             searchQuery.isBlank() ||
                 eval.candidateName.contains(searchQuery, ignoreCase = true) ||
                 eval.candidateRank.contains(searchQuery, ignoreCase = true)
+        }
+    }
+
+    fun requestPermanentDelete(eval: CandidateEvaluation) {
+        if (adminUnlocked) {
+            evaluationToDeletePermanently = eval
+        } else {
+            pendingAdminAction = PendingAdminAction.PermanentDelete(eval)
+            showAdminUnlockDialog = true
+        }
+    }
+
+    fun requestEmptyTrash() {
+        if (trashedEvaluations.isEmpty()) return
+        if (adminUnlocked) {
+            showEmptyTrashConfirmDialog = true
+        } else {
+            pendingAdminAction = PendingAdminAction.EmptyTrash
+            showAdminUnlockDialog = true
         }
     }
 
@@ -148,7 +186,7 @@ fun HistoryScreen(
                 TacticalSectionHeader(
                     sectorCode = "SETOR OP-03",
                     title = "HISTÓRICO DE CANDIDATOS",
-                    subtitle = "Registros de prova por divisão operacional.",
+                    subtitle = "Registros de prova por divisão operacional e lixeira.",
                 )
 
                 if (adminUnlocked) {
@@ -167,7 +205,7 @@ fun HistoryScreen(
                             if (adminUnlocked) {
                                 onNavigateToSettings()
                             } else {
-                                pendingNewDivisionAfterUnlock = false
+                                pendingAdminAction = null
                                 showAdminUnlockDialog = true
                             }
                         },
@@ -181,7 +219,7 @@ fun HistoryScreen(
                             if (adminUnlocked) {
                                 showNewDivisionDialog = true
                             } else {
-                                pendingNewDivisionAfterUnlock = true
+                                pendingAdminAction = PendingAdminAction.NewDivision
                                 showAdminUnlockDialog = true
                             }
                         },
@@ -287,6 +325,21 @@ fun HistoryScreen(
                     testTag = "history_search_input",
                 )
 
+                if (showTrash && trashedEvaluations.isNotEmpty()) {
+                    TacticalButtonOutline(
+                        text = if (adminUnlocked) {
+                            "ESVAZIAR LIXEIRA (${trashedEvaluations.size})"
+                        } else {
+                            "ESVAZIAR LIXEIRA (${trashedEvaluations.size}) • ADMIN"
+                        },
+                        icon = Icons.Filled.DeleteSweep,
+                        iconTint = RedPrimary,
+                        borderColor = RedPrimary,
+                        onClick = { requestEmptyTrash() },
+                        testTag = "empty_trash_button",
+                    )
+                }
+
                 Text(
                     text = if (showTrash) "LIXEIRA (${filteredList.size})" else "REGISTROS DE PROVA (${filteredList.size})",
                     style = MaterialTheme.typography.titleMedium,
@@ -340,11 +393,58 @@ fun HistoryScreen(
                                         color = TextMuted,
                                     )
                                 }
-                                Icon(
-                                    imageVector = if (isExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                                    contentDescription = if (isExpanded) "Recolher" else "Expandir",
-                                    tint = TextMuted,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    if (!eval.trashed) {
+                                        IconButton(
+                                            onClick = { evaluationToTrash = eval },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("quick_trash_eval_${eval.id}"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Delete,
+                                                contentDescription = "Mover avaliação de ${eval.candidateName} para a lixeira",
+                                                tint = RedPrimary,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    } else {
+                                        IconButton(
+                                            onClick = { onRestoreEvaluation(eval.id) },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("quick_restore_eval_${eval.id}"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Restore,
+                                                contentDescription = "Restaurar avaliação de ${eval.candidateName}",
+                                                tint = GreenOk,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { requestPermanentDelete(eval) },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("quick_delete_eval_${eval.id}"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.DeleteForever,
+                                                contentDescription = "Excluir permanentemente avaliação de ${eval.candidateName}",
+                                                tint = RedPrimary,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = if (isExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                                        contentDescription = if (isExpanded) "Recolher" else "Expandir",
+                                        tint = TextMuted,
+                                    )
+                                }
                             }
 
                             AnimatedVisibility(visible = isExpanded) {
@@ -504,9 +604,10 @@ fun HistoryScreen(
                                             onClick = { onEditEvaluation(eval) },
                                         )
                                         TacticalButtonRed(
-                                            text = "Mover para Lixeira",
+                                            text = "MOVER PARA LIXEIRA",
                                             icon = Icons.Filled.Delete,
-                                            onClick = { onMoveToTrash(eval.id) },
+                                            onClick = { evaluationToTrash = eval },
+                                            testTag = "expanded_trash_eval_${eval.id}",
                                         )
                                     } else {
                                         TacticalButtonOutline(
@@ -516,9 +617,14 @@ fun HistoryScreen(
                                             onClick = { onRestoreEvaluation(eval.id) },
                                         )
                                         TacticalButtonRed(
-                                            text = "EXCLUIR PERMANENTEMENTE",
-                                            icon = Icons.Filled.Delete,
-                                            onClick = { onDeletePermanently(eval.id) },
+                                            text = if (adminUnlocked) {
+                                                "EXCLUIR PERMANENTEMENTE"
+                                            } else {
+                                                "EXCLUIR PERMANENTEMENTE (PIN ADMIN)"
+                                            },
+                                            icon = Icons.Filled.DeleteForever,
+                                            onClick = { requestPermanentDelete(eval) },
+                                            testTag = "expanded_delete_eval_${eval.id}",
                                         )
                                     }
                                 }
@@ -532,6 +638,207 @@ fun HistoryScreen(
         }
     }
 
+    evaluationToTrash?.let { eval ->
+        AlertDialog(
+            onDismissRequest = { evaluationToTrash = null },
+            containerColor = BgCard,
+            title = {
+                Text(
+                    text = "MOVER PARA LIXEIRA",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextMain,
+                )
+            },
+            text = {
+                Text(
+                    text = "Deseja enviar a avaliação de ${eval.candidateName} (${eval.division}) para a lixeira? Você poderá restaurá-la depois.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextMuted,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onMoveToTrash(eval.id)
+                        if (expandedId == eval.id) expandedId = null
+                        evaluationToTrash = null
+                    },
+                    modifier = Modifier.testTag("confirm_move_to_trash_button"),
+                ) {
+                    Text("MOVER PARA LIXEIRA", color = RedPrimary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { evaluationToTrash = null }) {
+                    Text("CANCELAR", color = TextMuted)
+                }
+            },
+        )
+    }
+
+    evaluationToDeletePermanently?.let { eval ->
+        val linkedMembers = remember(eval.id, personnel) {
+            EvaluationPersonnelLinker.findLinkedPersonnel(listOf(eval), personnel)
+        }
+        var removeLinkedChecked by remember(eval.id) { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { evaluationToDeletePermanently = null },
+            containerColor = BgCard,
+            title = {
+                Text(
+                    text = "EXCLUIR PERMANENTEMENTE",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextMain,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Esta ação apagará definitivamente a avaliação de ${eval.candidateName} (${eval.division}) do banco global e não poderá ser desfeita.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextMuted,
+                    )
+                    if (linkedMembers.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .background(BgInput)
+                                .border(1.dp, if (removeLinkedChecked) AmberWarn else BorderSubtle)
+                                .clickable { removeLinkedChecked = !removeLinkedChecked }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .testTag("remove_linked_personnel_checkbox"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = removeLinkedChecked,
+                                onCheckedChange = { removeLinkedChecked = it },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = AmberWarn,
+                                    uncheckedColor = TextMuted,
+                                    checkmarkColor = BgCard,
+                                ),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Remover também ${eval.candidateName} da Lista de Efetivos (OP-05)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMain,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val personnelToRemove = if (removeLinkedChecked) {
+                            linkedMembers.map { it.id }
+                        } else {
+                            emptyList()
+                        }
+                        onDeletePermanently(eval.id, personnelToRemove)
+                        if (expandedId == eval.id) expandedId = null
+                        evaluationToDeletePermanently = null
+                    },
+                    modifier = Modifier.testTag("confirm_permanent_delete_button"),
+                ) {
+                    Text("EXCLUIR DEFINITIVAMENTE", color = RedPrimary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { evaluationToDeletePermanently = null }) {
+                    Text("CANCELAR", color = TextMuted)
+                }
+            },
+        )
+    }
+
+    if (showEmptyTrashConfirmDialog) {
+        val linkedMembers = remember(trashedEvaluations, personnel) {
+            EvaluationPersonnelLinker.findLinkedPersonnel(trashedEvaluations, personnel)
+        }
+        var removeAllLinkedChecked by remember(showEmptyTrashConfirmDialog) { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { showEmptyTrashConfirmDialog = false },
+            containerColor = BgCard,
+            title = {
+                Text(
+                    text = "ESVAZIAR LIXEIRA",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextMain,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Serão excluídas definitivamente todas as ${trashedEvaluations.size} avaliação(ões) da lixeira. Essa ação não pode ser desfeita.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextMuted,
+                    )
+                    if (linkedMembers.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .background(BgInput)
+                                .border(1.dp, if (removeAllLinkedChecked) AmberWarn else BorderSubtle)
+                                .clickable { removeAllLinkedChecked = !removeAllLinkedChecked }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .testTag("remove_all_linked_personnel_checkbox"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = removeAllLinkedChecked,
+                                onCheckedChange = { removeAllLinkedChecked = it },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = AmberWarn,
+                                    uncheckedColor = TextMuted,
+                                    checkmarkColor = BgCard,
+                                ),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Remover também os ${linkedMembers.size} membro(s) vinculados da Lista de Efetivos (OP-05)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMain,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val evalIds = trashedEvaluations.mapNotNull { it.id.takeIf { id -> id.isNotBlank() } }
+                        val personnelToRemove = if (removeAllLinkedChecked) {
+                            linkedMembers.map { it.id }
+                        } else {
+                            emptyList()
+                        }
+                        onEmptyTrash(evalIds, personnelToRemove)
+                        expandedId = null
+                        showEmptyTrashConfirmDialog = false
+                    },
+                    modifier = Modifier.testTag("confirm_empty_trash_button"),
+                ) {
+                    Text(
+                        text = "ESVAZIAR (${trashedEvaluations.size})",
+                        color = RedPrimary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEmptyTrashConfirmDialog = false }) {
+                    Text("CANCELAR", color = TextMuted)
+                }
+            },
+        )
+    }
+
     if (showNewDivisionDialog) {
         NewDivisionDialog(
             onDismiss = { showNewDivisionDialog = false },
@@ -543,20 +850,32 @@ fun HistoryScreen(
     }
 
     if (showAdminUnlockDialog) {
+        val subtitle = when (pendingAdminAction) {
+            is PendingAdminAction.PermanentDelete,
+            PendingAdminAction.EmptyTrash ->
+                "Apenas o administrador pode excluir avaliações permanentemente ou esvaziar a lixeira."
+            else ->
+                "Apenas o administrador pode adicionar ou excluir divisões operacionais."
+        }
         AdminUnlockDialog(
             onDismiss = {
                 showAdminUnlockDialog = false
-                pendingNewDivisionAfterUnlock = false
+                pendingAdminAction = null
             },
             onUnlockAdmin = { pin ->
                 val unlocked = onUnlockAdmin(pin)
-                if (unlocked && pendingNewDivisionAfterUnlock) {
-                    pendingNewDivisionAfterUnlock = false
-                    showNewDivisionDialog = true
+                if (unlocked) {
+                    when (val action = pendingAdminAction) {
+                        PendingAdminAction.NewDivision -> showNewDivisionDialog = true
+                        is PendingAdminAction.PermanentDelete -> evaluationToDeletePermanently = action.evaluation
+                        PendingAdminAction.EmptyTrash -> showEmptyTrashConfirmDialog = true
+                        null -> Unit
+                    }
+                    pendingAdminAction = null
                 }
                 unlocked
             },
-            subtitle = "Apenas o administrador pode adicionar ou excluir divisões operacionais.",
+            subtitle = subtitle,
         )
     }
 

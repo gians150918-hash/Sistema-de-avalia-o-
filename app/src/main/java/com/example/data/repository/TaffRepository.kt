@@ -8,6 +8,7 @@ import com.example.data.model.AppSettings
 import com.example.data.model.BankQuestion
 import com.example.data.model.CandidateEvaluation
 import com.example.data.model.DefaultOperationalSeeds
+import com.example.data.model.DeleteEvaluationsResult
 import com.example.data.model.Division
 import com.example.data.model.EvaluationQuestionRecord
 import com.example.data.model.ImportQuestionsResult
@@ -738,15 +739,48 @@ class TaffRepository(
         }
     }
 
-    suspend fun deleteEvaluationPermanently(evaluationId: String): Result<Unit> {
-        var docPath = "$GLOBAL_PATH/evaluations/$evaluationId"
+    suspend fun deleteEvaluationPermanently(
+        evaluationId: String,
+        personnelIdsToRemove: List<String> = emptyList(),
+    ): Result<DeleteEvaluationsResult> =
+        deleteEvaluationsPermanentlyBatch(
+            evaluationIds = listOf(evaluationId),
+            personnelIdsToRemove = personnelIdsToRemove,
+        )
+
+    suspend fun deleteEvaluationsPermanentlyBatch(
+        evaluationIds: List<String>,
+        personnelIdsToRemove: List<String> = emptyList(),
+    ): Result<DeleteEvaluationsResult> {
+        val docPath = "$GLOBAL_PATH/evaluations"
         return try {
             requireUserId()
-            require(evaluationId.isNotBlank()) { "ID inválido." }
-            val ref = globalCol("evaluations").document(evaluationId)
-            docPath = ref.path
-            ref.delete().await()
-            Result.success(Unit)
+            val cleanEvalIds = evaluationIds.filter { it.isNotBlank() }.distinct()
+            val cleanPersonnelIds = personnelIdsToRemove.filter { it.isNotBlank() }.distinct()
+            require(cleanEvalIds.isNotEmpty()) { "Nenhuma avaliação selecionada para exclusão." }
+
+            val evalCol = globalCol("evaluations")
+            val personnelCol = globalCol("personnel")
+            val ops = mutableListOf<(com.google.firebase.firestore.WriteBatch) -> Unit>()
+            cleanEvalIds.forEach { id ->
+                ops.add { batch -> batch.delete(evalCol.document(id)) }
+            }
+            cleanPersonnelIds.forEach { id ->
+                ops.add { batch -> batch.delete(personnelCol.document(id)) }
+            }
+
+            ops.chunked(BATCH_WRITE_LIMIT).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { apply -> apply(batch) }
+                batch.commit().await()
+            }
+
+            Result.success(
+                DeleteEvaluationsResult(
+                    deletedEvaluationsCount = cleanEvalIds.size,
+                    deletedPersonnelCount = cleanPersonnelIds.size,
+                )
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
