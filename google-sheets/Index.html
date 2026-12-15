@@ -1,0 +1,1717 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TAFF Operacional — Google Planilhas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-main: #08080A;
+      --bg-card: #101014;
+      --bg-input: #0B0B0E;
+      --bg-elevated: #16161C;
+      --bg-track: #1F1F26;
+      --border-subtle: #23232A;
+      --border-accent: rgba(217, 28, 36, 0.45);
+      --red-primary: #D91C24;
+      --red-hover: #F0242D;
+      --text-main: #F4F4F6;
+      --text-muted: #9898A6;
+      --green-ok: #10B981;
+      --amber-warn: #F59E0B;
+      --font-display: 'Chakra Petch', sans-serif;
+      --font-body: 'Inter', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100%;
+      background: var(--bg-main); color: var(--text-main);
+      font-family: var(--font-body); -webkit-font-smoothing: antialiased;
+    }
+    .app-shell {
+      width: 100%; max-width: 680px; margin: 0 auto;
+      padding: 14px 14px 44px;
+    }
+    .boot-loader {
+      min-height: 72vh; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 12px; text-align: center;
+    }
+    .boot-spinner {
+      width: 32px; height: 32px; border: 2px solid var(--border-subtle);
+      border-top-color: var(--red-primary); border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .mono-label {
+      font-family: var(--font-mono); font-size: 11px;
+      letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted);
+    }
+    .stack-sm { display: flex; flex-direction: column; gap: 8px; }
+    .stack-md { display: flex; flex-direction: column; gap: 14px; }
+    .row-gap { display: flex; align-items: center; gap: 10px; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .row-wrap { display: flex; flex-wrap: wrap; gap: 8px; }
+    .flex-1 { flex: 1 1 0%; min-width: 0; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0 8px; }
+    .brand-title-sm { font-family: var(--font-display); font-size: 14px; font-weight: 700; letter-spacing: 0.08em; }
+    .section-header { display: flex; flex-direction: column; gap: 4px; }
+    .sector-code {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+      letter-spacing: 0.14em; color: var(--red-primary); text-transform: uppercase;
+    }
+    .section-title {
+      margin: 0; font-family: var(--font-display); font-size: 23px;
+      font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+    }
+    .section-subtitle { margin: 0; font-size: 13px; color: var(--text-muted); line-height: 1.45; }
+    .tactical-card {
+      background: var(--bg-card); border: 1px solid var(--border-subtle);
+      padding: 15px; border-radius: 2px;
+    }
+    .tactical-card.red-top { border-top: 2px solid var(--red-primary); }
+    .tactical-card.highlight { border-color: var(--red-primary); }
+    .tactical-card.warn-border { border-color: var(--amber-warn); }
+    .hero-box {
+      position: relative; background: linear-gradient(180deg, #16161C 0%, var(--bg-card) 100%);
+      border: 1px solid var(--border-subtle); border-top: 2px solid var(--red-primary);
+      padding: 18px;
+      clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+    }
+    .hero-box::after {
+      content: ''; position: absolute; top: 0; right: 0; width: 16px; height: 16px;
+      background: var(--red-primary); clip-path: polygon(0 0, 100% 0, 100% 100%);
+    }
+    .hero-title {
+      margin: 4px 0 0; font-family: var(--font-display); font-size: 30px;
+      font-weight: 700; line-height: 1.05; letter-spacing: 0.04em;
+    }
+    .menu-card {
+      position: relative; width: 100%; text-align: left; background: var(--bg-card);
+      border: 1px solid var(--border-subtle); color: var(--text-main); padding: 15px 16px;
+      cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+    }
+    .menu-card::after {
+      content: ''; position: absolute; top: 0; right: 0; width: 14px; height: 14px;
+      background: var(--border-subtle); clip-path: polygon(0 0, 100% 0, 100% 100%);
+    }
+    .menu-card.featured {
+      border-color: var(--border-accent);
+      background: linear-gradient(135deg, rgba(217,28,36,0.10) 0%, var(--bg-card) 75%);
+    }
+    .menu-card.featured::after, .menu-card:hover::after { background: var(--red-primary); }
+    .menu-card:hover { border-color: var(--red-primary); background: var(--bg-elevated); }
+    .menu-card-title { margin: 3px 0; font-family: var(--font-display); font-size: 18px; font-weight: 700; }
+    .menu-card-desc { margin: 0; font-size: 13px; color: var(--text-muted); }
+    .menu-card-icon {
+      width: 42px; height: 42px; display: flex; align-items: center; justify-content: center;
+      background: var(--bg-elevated); border: 1px solid var(--border-subtle);
+      color: var(--red-primary); font-family: var(--font-mono); font-size: 17px; font-weight: 700; flex-shrink: 0;
+    }
+    button { font-family: inherit; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 44px; padding: 8px 12px; border-radius: 2px;
+      font-family: var(--font-display); font-size: 13px; font-weight: 700;
+      letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; border: 1px solid transparent;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-full { width: 100%; }
+    .btn-red { background: var(--red-primary); color: #FFF; border-color: var(--red-primary); }
+    .btn-red:hover:not(:disabled) { background: var(--red-hover); }
+    .btn-outline { background: var(--bg-elevated); color: var(--text-main); border-color: var(--border-subtle); }
+    .btn-outline:hover:not(:disabled) { border-color: var(--red-primary); }
+    .btn-outline.red-border { border-color: var(--red-primary); color: var(--red-primary); }
+    .btn-outline.warn-border { border-color: var(--amber-warn); color: var(--amber-warn); }
+    .btn-sm { min-height: 38px; padding: 6px 10px; font-size: 12px; }
+    .icon-btn {
+      min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center;
+      background: transparent; border: 1px solid transparent; color: var(--text-main); cursor: pointer; font-size: 15px;
+    }
+    .icon-btn:hover { background: var(--bg-elevated); border-color: var(--border-subtle); }
+    .icon-btn.danger { color: var(--red-primary); }
+    .icon-btn.ok { color: var(--green-ok); }
+    .icon-btn.warn { color: var(--amber-warn); }
+    .field-group { display: flex; flex-direction: column; gap: 5px; }
+    .field-label {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+      letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted);
+    }
+    .input, .select, .textarea {
+      width: 100%; min-height: 42px; background: var(--bg-input);
+      border: 1px solid var(--border-subtle); border-radius: 2px;
+      color: var(--text-main); padding: 8px 10px; font-family: var(--font-body); font-size: 14px; outline: none;
+    }
+    .textarea { min-height: 84px; resize: vertical; }
+    .input:focus, .select:focus, .textarea:focus { border-color: var(--red-primary); }
+    .badge {
+      display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 2px;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700; text-transform: uppercase;
+      border: 1px solid var(--border-subtle); background: var(--bg-elevated); color: var(--text-main);
+    }
+    .badge.red { border-color: var(--red-primary); background: rgba(217,28,36,0.16); color: var(--red-primary); }
+    .badge.green { border-color: var(--green-ok); background: rgba(16,185,129,0.15); color: var(--green-ok); }
+    .badge.warn { border-color: var(--amber-warn); background: rgba(245,158,11,0.15); color: var(--amber-warn); }
+    .chip {
+      min-height: 38px; padding: 6px 10px; background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle); border-radius: 2px; color: var(--text-muted);
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700; text-transform: uppercase; cursor: pointer;
+    }
+    .chip.selected { background: rgba(217,28,36,0.16); border-color: var(--red-primary); color: var(--text-main); }
+    .chip.warn.selected { background: rgba(245,158,11,0.16); border-color: var(--amber-warn); color: var(--amber-warn); }
+    .chip.green.selected { background: rgba(16,185,129,0.16); border-color: var(--green-ok); color: var(--green-ok); }
+    .sticky-timer-wrap {
+      position: sticky; top: 6px; z-index: 20;
+      background: rgba(8,8,10,0.95); padding: 4px 0;
+    }
+    .timer-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      background: var(--bg-card); border: 1px solid var(--red-primary); padding: 8px 10px;
+    }
+    .timer-clock { font-family: var(--font-mono); font-size: 22px; font-weight: 700; }
+    .timer-clock.critical { color: var(--red-primary); }
+    .alert-box {
+      display: flex; align-items: flex-start; gap: 8px; padding: 10px;
+      border-radius: 2px; font-size: 13px; line-height: 1.4;
+    }
+    .alert-box.warn { background: rgba(245,158,11,0.12); border: 1px solid var(--amber-warn); color: var(--amber-warn); }
+    .alert-box.red { background: rgba(217,28,36,0.14); border: 1px solid var(--red-primary); }
+    .alert-box.green { background: rgba(16,185,129,0.14); border: 1px solid var(--green-ok); color: var(--green-ok); }
+    .progress-track { width: 100%; height: 8px; background: var(--bg-track); }
+    .progress-fill { height: 100%; background: var(--red-primary); }
+    .progress-fill.green { background: var(--green-ok); }
+    .divider { width: 100%; height: 1px; background: var(--border-subtle); border: 0; margin: 0; }
+    .tabs-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tab-btn {
+      min-height: 42px; padding: 8px; background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle); color: var(--text-main);
+      font-family: var(--font-display); font-weight: 700; font-size: 13px; text-transform: uppercase; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--red-primary); border-color: var(--red-primary); }
+    .mono-preview {
+      margin: 0; padding: 10px; background: var(--bg-input); border: 1px solid var(--border-accent);
+      font-family: var(--font-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+    }
+    .check-box-card {
+      display: flex; align-items: center; gap: 10px; padding: 10px;
+      background: var(--bg-input); border: 1px solid var(--border-subtle); cursor: pointer; font-size: 13px;
+    }
+    .check-box-card.checked { border-color: var(--amber-warn); }
+    .check-box-card input { width: 18px; height: 18px; accent-color: var(--amber-warn); }
+    .stepper {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--bg-input); border: 1px solid var(--border-subtle); padding: 10px;
+    }
+    .stepper-controls { display: flex; align-items: center; gap: 6px; }
+    .stepper-val {
+      min-width: 44px; height: 38px; display: inline-flex; align-items: center; justify-content: center;
+      background: var(--bg-card); border: 1px solid var(--border-subtle); font-family: var(--font-mono); font-weight: 700;
+    }
+    .modal-root {
+      position: fixed; inset: 0; z-index: 60; display: none;
+      align-items: center; justify-content: center; padding: 14px; background: rgba(0,0,0,0.8);
+    }
+    .modal-root.open { display: flex; }
+    .modal-panel {
+      width: 100%; max-width: 460px; max-height: 88vh; overflow-y: auto;
+      background: var(--bg-card); border: 1px solid var(--border-subtle); border-top: 2px solid var(--red-primary);
+      padding: 16px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal-title { margin: 0; font-family: var(--font-display); font-size: 19px; font-weight: 700; text-transform: uppercase; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+    .toast-root {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 80;
+      width: min(92vw, 480px); display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+    }
+    .toast {
+      background: var(--bg-elevated); border: 1px solid var(--red-primary);
+      border-left: 4px solid var(--red-primary); color: var(--text-main);
+      padding: 10px 12px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,0.55);
+    }
+    .toast.ok { border-color: var(--green-ok); border-left-color: var(--green-ok); }
+  </style>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <div class="boot-loader">
+      <div class="boot-spinner"></div>
+      <p class="mono-label">CONECTANDO À PLANILHA GOOGLE...</p>
+    </div>
+  </div>
+  <div id="modal-root" class="modal-root" aria-live="polite"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const DEFAULTS = {
+        DEFAULT_ADMIN_PIN: '150918',
+        DEFAULT_TIMER_MINUTES: 15,
+        MIN_TIMER_MINUTES: 1,
+        MAX_TIMER_MINUTES: 60,
+        DEFAULT_DEPARTMENT_NAME: 'DEPARTAMENTO REDLAND',
+      };
+
+      const CATEGORIES = [
+        { name: 'REGRAS_RP', code: 'CAT-01', title: 'REGRAS DO RP', description: 'Espaço destinado às perguntas sobre regras gerais do Roleplay.' },
+        { name: 'REGRAS_DP', code: 'CAT-02', title: 'REGRAS DA DP', description: 'Espaço destinado às perguntas sobre normas, regulamentos, conduta e procedimentos internos do Departamento de Polícia.' },
+        { name: 'CODIGOS_OPERACIONAIS', code: 'CAT-03', title: 'CÓDIGOS OPERACIONAIS', description: 'Espaço destinado às perguntas sobre códigos de comunicação e procedimentos operacionais.' },
+        { name: 'INFRACOES', code: 'CAT-04', title: 'INFRAÇÕES', description: 'Espaço destinado às perguntas sobre infrações, classificações e penalidades.' },
+      ];
+
+      const ROLES = [
+        { name: 'PRIMEIRO_COMANDO', label: '1º Comando', order: 0, unique: true },
+        { name: 'SEGUNDO_COMANDO', label: '2º Comando', order: 1, unique: true },
+        { name: 'TERCEIRO_COMANDO', label: '3º Comando', order: 2, unique: true },
+        { name: 'PRIMEIRO_AUXILIAR', label: '1º Auxiliar', order: 3, unique: true },
+        { name: 'SEGUNDO_AUXILIAR', label: '2º Auxiliar', order: 4, unique: true },
+        { name: 'TERCEIRO_AUXILIAR', label: '3º Auxiliar', order: 5, unique: true },
+        { name: 'EFETIVO', label: 'Efetivo', order: 6, unique: false },
+        { name: 'ESTAGIARIO', label: 'Estagiário', order: 7, unique: false },
+      ];
+
+      const STATUSES = [
+        { name: 'ATIVO', label: 'ATIVO' },
+        { name: 'AFASTADO', label: 'AFASTADO' },
+      ];
+
+      const OP_STATUSES = [
+        { name: 'APROVADO', label: 'APROVADO', tone: 'green' },
+        { name: 'REPROVADO', label: 'REPROVADO', tone: 'red' },
+        { name: 'EM_AVALIACAO', label: 'EM AVALIAÇÃO', tone: 'warn' },
+      ];
+
+      const ROLE_CHIPS = ['COMANDO', 'SUBCOMANDO', 'INSTRUTOR CHEFE', 'INSTRUTOR', 'AUXILIAR'];
+
+      function getCategoryMeta(raw) {
+        return CATEGORIES.find((c) => c.name === raw) || CATEGORIES[0];
+      }
+
+      function getRoleMeta(raw) {
+        const clean = String(raw || '').trim().toLowerCase();
+        return ROLES.find((r) => r.name === raw || r.label.toLowerCase() === clean) || ROLES[6];
+      }
+
+      function getStatusMeta(raw) {
+        const clean = String(raw || '').trim().toUpperCase();
+        return STATUSES.find((s) => s.name === clean) || STATUSES[0];
+      }
+
+      function getOpStatusMeta(raw) {
+        return OP_STATUSES.find((s) => s.name === raw) || OP_STATUSES[2];
+      }
+
+      function normalizeText(raw) {
+        return String(raw || '')
+          .trim()
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[?!.:;,()\[\]"'«»\-]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      const DuplicateDetector = {
+        audit(questions) {
+          const byP = new Map();
+          const byA = new Map();
+          for (const q of questions) {
+            const pk = normalizeText(q.prompt);
+            if (pk) {
+              if (!byP.has(pk)) byP.set(pk, []);
+              byP.get(pk).push(q);
+            }
+            const ak = normalizeText(q.answer);
+            if (ak) {
+              if (!byA.has(ak)) byA.set(ak, []);
+              byA.get(ak).push(q);
+            }
+          }
+          const dupP = new Set();
+          const redundant = [];
+          for (const group of byP.values()) {
+            if (group.length > 1) {
+              group.forEach((q) => { if (q.id) dupP.add(q.id); });
+              const ordered = [...group].sort((a, b) => {
+                const sa = a.createdAtSeconds ?? Number.MAX_SAFE_INTEGER;
+                const sb = b.createdAtSeconds ?? Number.MAX_SAFE_INTEGER;
+                return sa !== sb ? sa - sb : String(a.id).localeCompare(String(b.id));
+              });
+              ordered.slice(1).forEach((d) => { if (d.id && !redundant.includes(d.id)) redundant.push(d.id); });
+            }
+          }
+          const dupA = new Set();
+          for (const group of byA.values()) {
+            if (group.length > 1) group.forEach((q) => { if (q.id) dupA.add(q.id); });
+          }
+          let answerOnlyCount = 0;
+          dupA.forEach((id) => { if (!dupP.has(id)) answerOnlyCount++; });
+          return {
+            duplicatePromptIds: dupP,
+            duplicateAnswerIds: dupA,
+            redundantPromptCopyIds: redundant,
+            answerOnlyConflictCount: answerOnlyCount,
+            hasAnyDuplicates: dupP.size > 0 || dupA.size > 0,
+          };
+        },
+        findPromptMatch(prompt, questions, excludeId) {
+          const norm = normalizeText(prompt);
+          if (norm.length < 3) return null;
+          return questions.find((q) => q.id !== excludeId && normalizeText(q.prompt) === norm) || null;
+        },
+        findAnswerMatch(answer, questions, excludeId) {
+          const norm = normalizeText(answer);
+          if (norm.length < 2) return null;
+          return questions.find((q) => q.id !== excludeId && normalizeText(q.answer) === norm) || null;
+        },
+        parseBulk(raw) {
+          const lines = String(raw || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+          const out = [];
+          let pending = null;
+          for (const line of lines) {
+            if (line.includes('|')) {
+              const i = line.indexOf('|');
+              const p = line.slice(0, i).trim();
+              const a = line.slice(i + 1).trim();
+              if (p && a) out.push([p, a]);
+              pending = null;
+            } else if (/^(P:|Pergunta:)/i.test(line)) {
+              pending = line.slice(line.indexOf(':') + 1).trim();
+            } else if (/^(R:|Resposta:)/i.test(line) && pending !== null) {
+              const a = line.slice(line.indexOf(':') + 1).trim();
+              if (pending && a) out.push([pending, a]);
+              pending = null;
+            } else if (/^R\s*\./i.test(line) && pending !== null) {
+              const a = line.replace(/^R\s*\./i, '').trim();
+              if (pending && a) out.push([pending, a]);
+              pending = null;
+            } else if (pending === null) {
+              pending = line.replace(/^\d+[.)\-]\s*/, '');
+            } else {
+              out.push([pending, line]);
+              pending = null;
+            }
+          }
+          return out;
+        },
+        previewBulk(raw, existingQuestions) {
+          const parsed = this.parseBulk(raw)
+            .map(([p, a]) => [p.trim().slice(0, 400), a.trim().slice(0, 600)])
+            .filter(([p, a]) => p.length >= 3 && a.length > 0);
+          if (!parsed.length) return { totalParsed: 0, uniqueNewCount: 0, duplicateCount: 0 };
+          const seen = new Set(existingQuestions.map((q) => normalizeText(q.prompt)).filter(Boolean));
+          let unique = 0;
+          let dup = 0;
+          for (const [p] of parsed) {
+            const k = normalizeText(p);
+            if (k && !seen.has(k)) { seen.add(k); unique++; } else { dup++; }
+          }
+          return { totalParsed: parsed.length, uniqueNewCount: unique, duplicateCount: dup };
+        },
+      };
+
+      function findLinkedPersonnel(evals, personnel) {
+        if (!evals.length || !personnel.length) return [];
+        const idSet = new Set(evals.map((e) => e.id).filter(Boolean));
+        const keySet = new Set();
+        evals.forEach((e) => {
+          const n = normalizeText(e.candidateName);
+          const d = normalizeText(e.division);
+          if (n && d) keySet.add(n + '|' + d);
+        });
+        const seen = new Set();
+        return personnel.filter((m) => {
+          if (!m.id || seen.has(m.id)) return false;
+          const hit = (m.sourceEvaluationId && idSet.has(m.sourceEvaluationId)) ||
+            keySet.has(normalizeText(m.fullName) + '|' + normalizeText(m.division));
+          if (hit) { seen.add(m.id); return true; }
+          return false;
+        });
+      }
+
+      function formatDatePtBr(input) {
+        const d = input ? new Date(input) : new Date();
+        const valid = isNaN(d.getTime()) ? new Date() : d;
+        return String(valid.getDate()).padStart(2, '0') + '/' +
+          String(valid.getMonth() + 1).padStart(2, '0') + '/' + valid.getFullYear();
+      }
+
+      function buildSummaryText(data) {
+        const lines = [
+          '=== TAFF OPERACIONAL — BOLETIM DE AVALIAÇÃO ===',
+          'DIVISÃO: ' + (data.division || '-'),
+          'CANDIDATO: ' + (data.candidateName || '-') + ' (' + (data.candidateRank || '-') + ')',
+        ];
+        if (String(data.candidatePassportId || '').trim()) {
+          lines.push('ID / PASSAPORTE: ' + data.candidatePassportId.trim());
+        }
+        lines.push(
+          'FUNÇÃO: ' + getRoleMeta(data.candidateRole).label,
+          'DATA: ' + data.dateText,
+          'AVALIADOR: ' + (data.evaluatorName || '-') + ' (QRA ' + (data.evaluatorQra || '-') + ')',
+          '',
+          '[ETAPA 01 • AVALIAÇÃO TEÓRICA]',
+          'STATUS: ' + (data.theoreticalStatus === 'APROVADO' ? 'APROVADO' : 'REPROVADO'),
+          'DESEMPENHO: ' + data.scorePercent + '% (' + data.correctCount + ' acertos | ' + data.wrongCount + ' erros | ' + data.pendingCount + ' pendentes)'
+        );
+        if (String(data.theoreticalNotes || '').trim()) lines.push('OBS. TEÓRICA: ' + data.theoreticalNotes.trim());
+        lines.push('', '[ETAPA 02 • AVALIAÇÃO OPERACIONAL]', 'STATUS: ' + getOpStatusMeta(data.operationalStatus).label);
+        if (String(data.operationalNotes || '').trim()) lines.push('OBS. OPERACIONAL: ' + data.operationalNotes.trim());
+        lines.push('===============================================');
+        return lines.join('\n');
+      }
+
+      function buildFullText(data) {
+        const lines = [
+          '=== TAFF OPERACIONAL — AVALIAÇÃO COMPLETA ===',
+          'DIVISÃO: ' + (data.division || '-'),
+          'CANDIDATO: ' + (data.candidateName || '-') + ' (' + (data.candidateRank || '-') + ')',
+        ];
+        if (String(data.candidatePassportId || '').trim()) lines.push('ID / PASSAPORTE: ' + data.candidatePassportId.trim());
+        lines.push(
+          'FUNÇÃO: ' + getRoleMeta(data.candidateRole).label,
+          'DATA: ' + data.dateText,
+          'AVALIADOR: ' + (data.evaluatorName || '-') + ' (QRA ' + (data.evaluatorQra || '-') + ')',
+          '',
+          '[ETAPA 01 • AVALIAÇÃO TEÓRICA]',
+          'STATUS: ' + (data.theoreticalStatus === 'APROVADO' ? 'APROVADO' : 'REPROVADO'),
+          'DESEMPENHO: ' + data.scorePercent + '% (' + data.correctCount + ' acertos | ' + data.wrongCount + ' erros | ' + data.pendingCount + ' pendentes)'
+        );
+        if (String(data.theoreticalNotes || '').trim()) lines.push('OBS. TEÓRICA: ' + data.theoreticalNotes.trim());
+        const qList = data.questionResults || [];
+        if (qList.length) {
+          lines.push('', '--- QUESTÕES APLICADAS (' + qList.length + ') ---');
+          qList.forEach((item, idx) => {
+            lines.push(
+              (idx + 1) + '. [' + getCategoryMeta(item.category).title + '] ' + item.prompt,
+              '   R: ' + item.answer,
+              '   RESULTADO: ' + (item.result || 'PENDENTE')
+            );
+          });
+        }
+        lines.push('', '[ETAPA 02 • AVALIAÇÃO OPERACIONAL]', 'STATUS: ' + getOpStatusMeta(data.operationalStatus).label);
+        if (String(data.operationalNotes || '').trim()) lines.push('OBS. OPERACIONAL: ' + data.operationalNotes.trim());
+        lines.push('=============================================');
+        return lines.join('\n');
+      }
+
+      function buildRosterText(divisionFilter, departmentName, includeAway, personnel) {
+        const cleanDept = String(departmentName || '').trim().toUpperCase() || DEFAULTS.DEFAULT_DEPARTMENT_NAME;
+        const scoped = includeAway ? personnel : personnel.filter((m) => getStatusMeta(m.status).name === 'ATIVO');
+        const distinctDivs = [...new Set(scoped.map((m) => String(m.division || '').trim().toUpperCase()).filter(Boolean))];
+        const opTitle = divisionFilter ? divisionFilter.trim().toUpperCase() : (distinctDivs.length === 1 ? distinctDivs[0] : 'TODAS AS DIVISÕES');
+        const addDiv = !divisionFilter && distinctDivs.length > 1;
+        const sorted = [...scoped].sort((a, b) => {
+          const ra = getRoleMeta(a.role).order;
+          const rb = getRoleMeta(b.role).order;
+          return ra !== rb ? ra - rb : String(a.fullName || '').localeCompare(String(b.fullName || ''), 'pt-BR');
+        });
+        function fmt(m) {
+          const p = String(m.passportId || '').trim();
+          return '[' + String(m.rank || '').trim().toUpperCase() + '] ' +
+            String(m.fullName || '').trim().toUpperCase() +
+            (p ? ' | ' + p.toUpperCase() : '') +
+            (addDiv ? ' (' + String(m.division || '').toUpperCase() + ')' : '') +
+            (getStatusMeta(m.status).name === 'AFASTADO' ? ' [AFASTADO]' : '');
+        }
+        const cmd = sorted.filter((m) => getRoleMeta(m.role).name.includes('COMANDO'));
+        const aux = sorted.filter((m) => getRoleMeta(m.role).name.includes('AUXILIAR'));
+        const efe = sorted.filter((m) => getRoleMeta(m.role).name === 'EFETIVO');
+        const est = sorted.filter((m) => getRoleMeta(m.role).name === 'ESTAGIARIO');
+        const div = '━━━━━━━━━━━━━━━━━━━━';
+        const lines = ['LISTA ATUALIZADA', opTitle, '', div];
+
+        if (cmd.length) {
+          lines.push('', '🎖️ COMANDO', '');
+          cmd.forEach((m) => {
+            const rn = getRoleMeta(m.role).name;
+            const px = rn === 'PRIMEIRO_COMANDO' ? '🥇 1º CMD:' : (rn === 'SEGUNDO_COMANDO' ? '🥈 2º CMD:' : '🏅 3º CMD:');
+            lines.push(px + ' ' + fmt(m));
+          });
+          lines.push('', div);
+        }
+        if (aux.length) {
+          lines.push('', '🛡️ AUXILIARES', '');
+          aux.forEach((m) => {
+            const rn = getRoleMeta(m.role).name;
+            const px = rn === 'PRIMEIRO_AUXILIAR' ? '🥇 1º AUX:' : (rn === 'SEGUNDO_AUXILIAR' ? '🥈 2º AUX:' : '🏅 3º AUX:');
+            lines.push(px + ' ' + fmt(m));
+          });
+          lines.push('', div);
+        }
+        if (efe.length) {
+          lines.push('', '👮 EFETIVO', '');
+          efe.forEach((m) => lines.push('🎖️ ' + fmt(m)));
+          lines.push('', div);
+        }
+        if (est.length) {
+          lines.push('', '📚 ESTAGIÁRIOS', '');
+          est.forEach((m) => lines.push('📝 ' + fmt(m)));
+          lines.push('', div);
+        }
+        lines.push('', cleanDept, '', 'DATA:' + formatDatePtBr(), '', 'EFETIVO TOTAL: ' + String(sorted.length).padStart(2, '0'));
+        return lines.join('\n');
+      }
+
+      async function copyText(txt) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(txt);
+          return;
+        }
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+
+      // DOM helpers
+      function el(tag, attrs, ...children) {
+        const node = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs || {})) {
+          if (v === null || v === undefined || v === false) continue;
+          if (k === 'className') node.className = v;
+          else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
+          else if (k === 'checked' || k === 'disabled' || k === 'selected' || k === 'value') node[k] = v;
+          else if (v === true) node.setAttribute(k, '');
+          else node.setAttribute(k, String(v));
+        }
+        for (const c of children.flat(Infinity)) {
+          if (c === null || c === undefined || c === false) continue;
+          node.appendChild(c instanceof Node ? c : document.createTextNode(String(c)));
+        }
+        return node;
+      }
+
+      function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+
+      function showToast(msg, tone) {
+        const root = document.getElementById('toast-root');
+        const t = el('div', { className: 'toast ' + (tone === 'ok' ? 'ok' : '') }, msg);
+        root.appendChild(t);
+        setTimeout(() => t.remove(), 3400);
+      }
+
+      function closeModal() {
+        const r = document.getElementById('modal-root');
+        r.classList.remove('open');
+        clear(r);
+      }
+
+      function openModal({ title, bodyNodes = [], confirmLabel, confirmTone, cancelLabel = 'CANCELAR', onConfirm }) {
+        const r = document.getElementById('modal-root');
+        clear(r);
+        const actions = el('div', { className: 'modal-actions' });
+        if (cancelLabel) {
+          actions.appendChild(el('button', { type: 'button', className: 'btn btn-outline btn-sm', onClick: closeModal }, cancelLabel));
+        }
+        if (confirmLabel) {
+          const btn = el('button', {
+            type: 'button',
+            className: confirmTone === 'warn' ? 'btn btn-outline warn-border btn-sm' : 'btn btn-red btn-sm',
+            onClick: async () => {
+              if (!onConfirm) { closeModal(); return; }
+              try {
+                btn.disabled = true;
+                const ok = await onConfirm();
+                if (ok !== false) closeModal();
+                else btn.disabled = false;
+              } catch (err) {
+                btn.disabled = false;
+                showToast(err?.message || 'Erro ao executar operação.');
+              }
+            },
+          }, confirmLabel);
+          actions.appendChild(btn);
+        }
+        r.appendChild(el('div', { className: 'modal-panel' }, el('h3', { className: 'modal-title' }, title), ...bodyNodes, actions));
+        r.classList.add('open');
+      }
+
+      function buildTextField({ label, value = '', placeholder = '', type = 'text', multiline = false, rows = 3, onInput }) {
+        const inp = multiline
+          ? el('textarea', { className: 'textarea', rows, placeholder, value, onInput: (e) => onInput && onInput(e.target.value) })
+          : el('input', { className: 'input', type, placeholder, value, onInput: (e) => onInput && onInput(e.target.value) });
+        if (multiline) inp.value = value;
+        return el('label', { className: 'field-group' }, el('span', { className: 'field-label' }, label), inp);
+      }
+
+      function buildSelectField({ label, value, options, onChange }) {
+        const sel = el('select', { className: 'select', onChange: (e) => onChange && onChange(e.target.value) },
+          options.map((o) => {
+            const ov = typeof o === 'string' ? o : o.value;
+            const ol = typeof o === 'string' ? o : o.label;
+            return el('option', { value: ov, selected: ov === value }, ol);
+          })
+        );
+        sel.value = value;
+        return el('label', { className: 'field-group' }, el('span', { className: 'field-label' }, label), sel);
+      }
+
+      // RPC wrapper for google.script.run
+      function rpc(fnName, ...args) {
+        return new Promise((resolve, reject) => {
+          if (typeof google === 'undefined' || !google.script || !google.script.run) {
+            reject(new Error('Ambiente Google Apps Script não detectado. Abra dentro do Google Planilhas.'));
+            return;
+          }
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler((err) => reject(new Error(err?.message || String(err))))
+            [fnName](...args);
+        });
+      }
+
+      const appRoot = document.getElementById('app');
+      const state = {
+        loading: true,
+        route: 'home',
+        adminUnlocked: false,
+        divisions: [],
+        instructors: [],
+        questions: [],
+        evaluations: [],
+        personnel: [],
+        settings: {
+          adminPin: DEFAULTS.DEFAULT_ADMIN_PIN,
+          timerMode: 'REGRESSIVO',
+          timerDurationMinutes: 15,
+          departmentName: DEFAULTS.DEFAULT_DEPARTMENT_NAME,
+        },
+        activeInstructorId: null,
+        userEmail: '',
+        get activeInstructor() {
+          return this.instructors.find((i) => i.id === this.activeInstructorId) || null;
+        },
+      };
+
+      function applyData(data) {
+        if (!data) return;
+        state.divisions = data.divisions || [];
+        state.instructors = data.instructors || [];
+        state.questions = data.questions || [];
+        state.evaluations = data.evaluations || [];
+        state.personnel = data.personnel || [];
+        state.settings = data.settings || state.settings;
+        state.activeInstructorId = data.activeInstructorId || null;
+        state.userEmail = data.userEmail || '';
+      }
+
+      function unlockAdmin(pin) {
+        const clean = String(pin || '').trim();
+        const expected = state.settings.adminPin || DEFAULTS.DEFAULT_ADMIN_PIN;
+        if (clean === expected || clean === DEFAULTS.DEFAULT_ADMIN_PIN) {
+          state.adminUnlocked = true;
+          showToast('Modo Administrador desbloqueado.', 'ok');
+          render();
+          return true;
+        }
+        showToast('PIN mestre inválido.');
+        return false;
+      }
+
+      function promptAdminModal(subtitle, onUnlocked) {
+        let pin = '';
+        const err = el('p', { className: 'mono-label', style: 'color:var(--red-primary);display:none' });
+        openModal({
+          title: 'DESBLOQUEAR ADMIN',
+          bodyNodes: [
+            el('p', { className: 'section-subtitle' }, subtitle),
+            buildTextField({ label: 'PIN TÁTICO', type: 'password', placeholder: 'Digite o PIN', onInput: (v) => { pin = v; err.style.display = 'none'; } }),
+            err,
+          ],
+          confirmLabel: 'DESBLOQUEAR',
+          onConfirm: () => {
+            if (unlockAdmin(pin)) {
+              if (onUnlocked) setTimeout(onUnlocked, 30);
+              return true;
+            }
+            err.textContent = 'PIN inválido.';
+            err.style.display = 'block';
+            return false;
+          },
+        });
+      }
+
+      function adminBanner() {
+        return el('div', { className: 'alert-box green row-between' },
+          el('div', { className: 'stack-sm', style: 'gap:2px' },
+            el('strong', {}, 'MODO ADMINISTRADOR ATIVO'),
+            el('span', { style: 'font-size:12px;color:var(--text-muted)' }, 'Edição da planilha liberada nesta sessão.')
+          ),
+          el('button', { type: 'button', className: 'btn btn-outline btn-sm', onClick: () => { state.adminUnlocked = false; render(); } }, 'BLOQUEAR')
+        );
+      }
+
+      function topBar(targetRoute = 'home') {
+        return el('header', { className: 'topbar' },
+          el('span', { className: 'brand-title-sm' }, 'TAFF OPERACIONAL • PLANILHA'),
+          el('div', { className: 'row-gap', style: 'gap:6px' },
+            el('button', {
+              type: 'button',
+              className: 'btn btn-outline btn-sm',
+              onClick: async () => {
+                const d = await rpc('getBootstrapData');
+                applyData(d);
+                showToast('Planilha sincronizada!', 'ok');
+                render();
+              },
+            }, '↻'),
+            el('button', {
+              type: 'button',
+              className: 'btn btn-outline btn-sm',
+              onClick: () => navigate(targetRoute),
+            }, '← VOLTAR')
+          )
+        );
+      }
+
+      // --- OP-01 State & Timer ---
+      let timerInterval = null;
+      const evalForm = {
+        editId: null,
+        candidateName: '',
+        candidateRank: '',
+        candidatePassportId: '',
+        role: 'EFETIVO',
+        division: '',
+        theoreticalNotes: '',
+        operationalStatus: 'EM_AVALIACAO',
+        operationalNotes: '',
+        perCategory: 5,
+        started: false,
+        drawn: [],
+        timerMode: 'REGRESSIVO',
+        seconds: 900,
+        running: false,
+        touchedTimer: false,
+      };
+
+      function stopEvalTimer() {
+        if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+        evalForm.running = false;
+      }
+
+      function resetEvalForm() {
+        stopEvalTimer();
+        const mode = state.settings.timerMode || 'REGRESSIVO';
+        const mins = Number(state.settings.timerDurationMinutes || 15);
+        Object.assign(evalForm, {
+          editId: null,
+          candidateName: '',
+          candidateRank: '',
+          candidatePassportId: '',
+          role: 'EFETIVO',
+          division: state.activeInstructor?.division || state.divisions[0]?.name || 'OP RAIO',
+          theoreticalNotes: '',
+          operationalStatus: 'EM_AVALIACAO',
+          operationalNotes: '',
+          perCategory: 5,
+          started: false,
+          drawn: [],
+          timerMode: mode,
+          seconds: mode === 'REGRESSIVO' ? mins * 60 : 0,
+          running: false,
+          touchedTimer: false,
+        });
+      }
+
+      function navigate(next) {
+        if (state.route === 'eval' && next !== 'eval') stopEvalTimer();
+        if (next === 'eval' && !evalForm.editId && state.route !== 'eval') resetEvalForm();
+        state.route = next;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        render();
+      }
+
+      // --- UI Filter States ---
+      const qState = { cat: 'REGRAS_RP', search: '', onlyDup: false };
+      const hState = { divFilter: null, trash: false, search: '', expandedId: null };
+      const sState = { createMode: true, editInst: null, loginId: '', loginPin: '', adminPin: '', timerMode: null, timerMins: null };
+      const rState = { search: '', divFilter: null, roleFilter: null, statusFilter: null, includeAway: true, showPreview: false };
+
+      function renderHome() {
+        const inst = state.activeInstructor;
+        const activeCount = state.evaluations.filter((e) => !e.trashed).length;
+        const root = el('div', { className: 'stack-md' });
+        root.appendChild(
+          el('section', { className: 'hero-box stack-md' },
+            el('span', { className: 'sector-code' }, 'GOOGLE PLANILHAS • BANCO INTERNO'),
+            el('h1', { className: 'hero-title' }, 'TAFF\nOPERACIONAL'),
+            el('span', { className: 'mono-label' }, 'SISTEMA INTERNO DE RECRUTAMENTO E AVALIAÇÃO'),
+            inst
+              ? el('div', { className: 'tactical-card row-between', style: 'padding:10px' },
+                  el('span', { className: 'mono-label', style: 'color:var(--text-main)' }, inst.fullName + ' • ' + inst.qra),
+                  el('span', { className: 'sector-code' }, inst.division)
+                )
+              : null
+          )
+        );
+        [
+          ['OP-01', 'INICIAR AVALIAÇÃO', 'Aplicar prova operacional a um candidato', '▶', true, 'eval'],
+          ['OP-02', 'BANCO DE QUESTÕES', 'Organizar perguntas (' + state.questions.length + ' ativas)', '▤', false, 'questions'],
+          ['OP-03', 'HISTÓRICO DE CANDIDATOS', 'Avaliações registradas (' + activeCount + ')', '⊞', false, 'history'],
+          ['OP-04', 'CONFIGURAÇÕES', 'Cronômetro, instrutor e PIN Admin', '⚙', false, 'settings'],
+          ['OP-05', 'LISTA DE EFETIVOS', 'Efetivos e lista atualizada (' + state.personnel.length + ')', '★', false, 'roster'],
+        ].forEach(([code, title, desc, icon, feat, route]) => {
+          root.appendChild(
+            el('button', { type: 'button', className: 'menu-card ' + (feat ? 'featured' : ''), onClick: () => navigate(route) },
+              el('div', { className: 'flex-1' },
+                el('span', { className: 'sector-code' }, code),
+                el('div', { className: 'menu-card-title' }, title),
+                el('p', { className: 'menu-card-desc' }, desc)
+              ),
+              el('div', { className: 'menu-card-icon' }, icon)
+            )
+          );
+        });
+        return root;
+      }
+
+      function renderEval() {
+        const root = el('div', { className: 'stack-md' });
+        root.appendChild(topBar('home'));
+        const divOpts = state.divisions.length ? state.divisions.map((d) => d.name) : ['OP RAIO', 'OP ROTA'];
+        if (!evalForm.division || !divOpts.includes(evalForm.division)) {
+          evalForm.division = state.activeInstructor?.division || divOpts[0];
+        }
+        const safeMins = Number(state.settings.timerDurationMinutes || 15);
+        if (!evalForm.touchedTimer && !evalForm.running) {
+          evalForm.timerMode = state.settings.timerMode || 'REGRESSIVO';
+          evalForm.seconds = evalForm.timerMode === 'REGRESSIVO' ? safeMins * 60 : 0;
+        }
+
+        function fmtClock(s) {
+          const v = Math.max(0, Math.trunc(s));
+          return String(Math.floor(v / 60)).padStart(2, '0') + ':' + String(v % 60).padStart(2, '0');
+        }
+        const clockEl = el('span', { className: 'timer-clock' }, fmtClock(evalForm.seconds));
+        const modeEl = el('span', { className: 'badge red' }, evalForm.timerMode);
+        const toggleBtn = el('button', {
+          type: 'button', className: 'btn btn-red btn-sm',
+          onClick: () => {
+            evalForm.touchedTimer = true;
+            if (evalForm.running) { stopEvalTimer(); toggleBtn.textContent = 'INICIAR'; }
+            else {
+              if (evalForm.timerMode === 'REGRESSIVO' && evalForm.seconds <= 0) evalForm.seconds = safeMins * 60;
+              startTick();
+              toggleBtn.textContent = 'PAUSAR';
+            }
+            updateClock();
+          },
+        }, evalForm.running ? 'PAUSAR' : 'INICIAR');
+
+        function updateClock() {
+          clockEl.textContent = fmtClock(evalForm.seconds);
+          clockEl.classList.toggle('critical', evalForm.timerMode === 'REGRESSIVO' && evalForm.seconds <= 60);
+        }
+        function startTick() {
+          if (timerInterval) clearInterval(timerInterval);
+          evalForm.running = true;
+          timerInterval = setInterval(() => {
+            if (!evalForm.running) return;
+            if (evalForm.timerMode === 'REGRESSIVO') {
+              evalForm.seconds = Math.max(0, evalForm.seconds - 1);
+              updateClock();
+              if (evalForm.seconds <= 0) {
+                stopEvalTimer();
+                toggleBtn.textContent = 'INICIAR';
+                showToast('Tempo esgotado!', 'info');
+              }
+            } else {
+              evalForm.seconds++;
+              updateClock();
+            }
+          }, 1000);
+        }
+        if (evalForm.running && !timerInterval) startTick();
+        updateClock();
+
+        root.appendChild(el('div', { className: 'sticky-timer-wrap' },
+          el('div', { className: 'timer-bar' },
+            el('div', { className: 'row-gap' }, modeEl, clockEl),
+            el('div', { className: 'row-gap' },
+              toggleBtn,
+              el('button', { type: 'button', className: 'btn btn-outline btn-sm', onClick: () => {
+                evalForm.touchedTimer = true; stopEvalTimer();
+                evalForm.seconds = evalForm.timerMode === 'REGRESSIVO' ? safeMins * 60 : 0;
+                toggleBtn.textContent = 'INICIAR'; updateClock();
+              } }, 'ZERAR'),
+              el('button', { type: 'button', className: 'btn btn-outline btn-sm', onClick: () => {
+                evalForm.touchedTimer = true; stopEvalTimer();
+                evalForm.timerMode = evalForm.timerMode === 'REGRESSIVO' ? 'PROGRESSIVO' : 'REGRESSIVO';
+                evalForm.seconds = evalForm.timerMode === 'REGRESSIVO' ? safeMins * 60 : 0;
+                modeEl.textContent = evalForm.timerMode;
+                toggleBtn.textContent = 'INICIAR'; updateClock();
+              } }, 'MODO')
+            )
+          )
+        ));
+
+        root.appendChild(el('div', { className: 'section-header' },
+          el('span', { className: 'sector-code' }, 'SETOR OP-01'),
+          el('h1', { className: 'section-title' }, evalForm.editId ? 'EDITAR AVALIAÇÃO' : 'INICIAR AVALIAÇÃO')
+        ));
+
+        const evalName = state.activeInstructor?.fullName || 'AVALIADOR INTERNO';
+        const evalQra = state.activeInstructor?.qra || 'COMANDO';
+
+        function drawBalanced() {
+          const per = evalForm.perCategory;
+          const target = Math.min(40, Math.max(4, per * 4));
+          const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
+          const picked = [];
+          CATEGORIES.forEach((c) => {
+            shuffle(state.questions.filter((q) => q.category === c.name)).slice(0, per).forEach((q) => {
+              picked.push({ prompt: q.prompt, answer: q.answer, result: 'PENDENTE', category: q.category });
+            });
+          });
+          if (picked.length < target) {
+            const used = new Set(picked.map((p) => p.prompt));
+            shuffle(state.questions.filter((q) => !used.has(q.prompt))).slice(0, target - picked.length).forEach((q) => {
+              picked.push({ prompt: q.prompt, answer: q.answer, result: 'PENDENTE', category: q.category });
+            });
+          }
+          evalForm.drawn = picked;
+        }
+
+        const occWarn = el('div', { className: 'alert-box warn', style: 'display:none' });
+        function refreshOcc() {
+          const rm = getRoleMeta(evalForm.role);
+          if (!rm.unique) { occWarn.style.display = 'none'; return; }
+          const occ = state.personnel.find((m) =>
+            String(m.division).toLowerCase() === evalForm.division.toLowerCase() &&
+            getRoleMeta(m.role).name === rm.name &&
+            String(m.fullName).trim().toLowerCase() !== evalForm.candidateName.trim().toLowerCase()
+          );
+          if (occ) {
+            occWarn.textContent = 'Atenção: ' + occ.fullName + ' (' + occ.rank + ') já ocupa ' + rm.label + ' em ' + evalForm.division + '.';
+            occWarn.style.display = 'flex';
+          } else occWarn.style.display = 'none';
+        }
+
+        const setup = el('section', { className: 'tactical-card red-top stack-md' },
+          el('span', { className: 'sector-code' }, 'DADOS DO CANDIDATO'),
+          buildTextField({ label: 'NOME DO CANDIDATO', value: evalForm.candidateName, placeholder: 'Ex.: Isis Klavamuti', onInput: (v) => { evalForm.candidateName = v; refreshOcc(); } }),
+          buildTextField({ label: 'PATENTE OU GRADUAÇÃO', value: evalForm.candidateRank, placeholder: 'Ex.: Soldado, Cabo', onInput: (v) => { evalForm.candidateRank = v; } }),
+          buildTextField({ label: 'ID / PASSAPORTE OU QRA (OPCIONAL)', value: evalForm.candidatePassportId, placeholder: 'Ex.: ID 123', onInput: (v) => { evalForm.candidatePassportId = v; } }),
+          buildSelectField({ label: 'DIVISÃO OPERACIONAL', value: evalForm.division, options: divOpts, onChange: (v) => { evalForm.division = v; refreshOcc(); } }),
+          buildSelectField({ label: 'FUNÇÃO NA DIVISÃO', value: evalForm.role, options: ROLES.map((r) => ({ value: r.name, label: r.label })), onChange: (v) => { evalForm.role = v; refreshOcc(); } }),
+          occWarn
+        );
+        refreshOcc();
+
+        const qtyVal = el('span', { className: 'stepper-val' }, String(evalForm.perCategory));
+        setup.appendChild(el('div', { className: 'stepper' },
+          el('span', { className: 'field-label' }, 'PERGUNTAS POR CATEGORIA'),
+          el('div', { className: 'stepper-controls' },
+            el('button', { type: 'button', className: 'btn btn-outline btn-sm', onClick: () => { if (evalForm.perCategory > 1) { evalForm.perCategory--; qtyVal.textContent = String(evalForm.perCategory); } } }, '−'),
+            qtyVal,
+            el('button', { type: 'button', className: 'btn btn-outline btn-sm', onClick: () => { if (evalForm.perCategory < 10) { evalForm.perCategory++; qtyVal.textContent = String(evalForm.perCategory); } } }, '+')
+          )
+        ));
+
+        if (!evalForm.started) {
+          setup.appendChild(el('button', {
+            type: 'button', className: 'btn btn-red btn-full',
+            onClick: () => {
+              if (evalForm.candidateName.trim().length < 2 || !evalForm.candidateRank.trim()) {
+                showToast('Informe nome e patente do candidato.');
+                return;
+              }
+              evalForm.started = true;
+              if (!evalForm.drawn.length) drawBalanced();
+              evalForm.touchedTimer = true;
+              startTick();
+              render();
+            },
+          }, '▶ INICIAR AVALIAÇÃO'));
+        }
+        root.appendChild(setup);
+
+        if (evalForm.started) {
+          const scoreBox = el('div', { className: 'tactical-card stack-sm', style: 'background:var(--bg-input)' });
+          const qWrap = el('div', { className: 'stack-md' });
+
+          function stats() {
+            const total = evalForm.drawn.length;
+            const c = evalForm.drawn.filter((q) => q.result === 'ACERTOU').length;
+            const w = evalForm.drawn.filter((q) => q.result === 'ERROU').length;
+            const p = evalForm.drawn.filter((q) => q.result === 'PENDENTE').length;
+            const pct = total > 0 ? (c * 100) / total : 0;
+            return { total, c, w, p, pct, ok: total > 0 && pct >= 70 };
+          }
+          function paintScore() {
+            clear(scoreBox);
+            const s = stats();
+            scoreBox.appendChild(el('div', { className: 'row-between' },
+              el('span', { className: 'sector-code', style: 'color:' + (s.ok ? 'var(--green-ok)' : 'var(--red-primary)') }, s.ok ? 'TEÓRICA: APROVADO' : 'TEÓRICA: EM PROGRESSO / REPROVADO'),
+              el('strong', { style: 'font-family:var(--font-mono)' }, s.pct.toFixed(1) + '%')
+            ));
+            scoreBox.appendChild(el('span', { className: 'section-subtitle' }, s.c + ' acertos • ' + s.w + ' erros • ' + s.p + ' pendentes'));
+            scoreBox.appendChild(el('div', { className: 'progress-track' }, el('div', { className: 'progress-fill ' + (s.ok ? 'green' : ''), style: 'width:' + Math.min(100, s.pct) + '%' })));
+          }
+          function paintDrawn() {
+            clear(qWrap);
+            evalForm.drawn.forEach((item, idx) => {
+              const box = el('div', { className: 'stack-sm' },
+                el('span', { className: 'sector-code' }, getCategoryMeta(item.category).title),
+                el('strong', {}, (idx + 1) + '. ' + item.prompt),
+                el('span', { className: 'section-subtitle' }, 'R . ' + item.answer)
+              );
+              const row = el('div', { className: 'row-gap' });
+              [['ACERTOU', 'green'], ['ERROU', ''], ['PENDENTE', 'warn']].forEach(([m, tone]) => {
+                row.appendChild(el('button', {
+                  type: 'button',
+                  className: 'chip flex-1 ' + tone + ' ' + (item.result === m ? 'selected' : ''),
+                  onClick: () => { item.result = m; paintScore(); paintDrawn(); },
+                }, m));
+              });
+              box.appendChild(row);
+              if (idx < evalForm.drawn.length - 1) box.appendChild(el('hr', { className: 'divider' }));
+              qWrap.appendChild(box);
+            });
+          }
+
+          paintScore(); paintDrawn();
+          root.appendChild(el('section', { className: 'tactical-card stack-md' },
+            el('span', { className: 'sector-code' }, 'ETAPA 01 • AVALIAÇÃO TEÓRICA'),
+            el('button', { type: 'button', className: 'btn btn-red btn-full', onClick: () => { drawBalanced(); paintScore(); paintDrawn(); } }, 'SORTEAR ' + (evalForm.perCategory * 4) + ' PERGUNTAS'),
+            scoreBox,
+            qWrap,
+            buildTextField({ label: 'OBSERVAÇÕES TEÓRICAS', value: evalForm.theoreticalNotes, multiline: true, onInput: (v) => { evalForm.theoreticalNotes = v; } })
+          ));
+
+          const opWrap = el('div', { className: 'stack-sm' });
+          function paintOp() {
+            clear(opWrap);
+            OP_STATUSES.forEach((st) => {
+              opWrap.appendChild(el('button', {
+                type: 'button',
+                className: 'chip btn-full ' + (st.tone === 'green' ? 'green' : (st.tone === 'warn' ? 'warn' : '')) + ' ' + (evalForm.operationalStatus === st.name ? 'selected' : ''),
+                onClick: () => { evalForm.operationalStatus = st.name; paintOp(); },
+              }, st.label));
+            });
+          }
+          paintOp();
+          root.appendChild(el('section', { className: 'tactical-card red-top stack-md' },
+            el('span', { className: 'sector-code' }, 'ETAPA 02 • AVALIAÇÃO OPERACIONAL'),
+            opWrap,
+            buildTextField({ label: 'OBSERVAÇÕES OPERACIONAIS', value: evalForm.operationalNotes, multiline: true, onInput: (v) => { evalForm.operationalNotes = v; } })
+          ));
+
+          function reportObj() {
+            const s = stats();
+            return {
+              candidateName: evalForm.candidateName.trim().toUpperCase(),
+              candidateRank: evalForm.candidateRank.trim(),
+              candidatePassportId: evalForm.candidatePassportId.trim().toUpperCase(),
+              candidateRole: evalForm.role,
+              division: evalForm.division,
+              evaluatorName: evalName,
+              evaluatorQra: evalQra,
+              dateText: formatDatePtBr(),
+              scorePercent: Math.trunc(s.pct),
+              correctCount: s.c, wrongCount: s.w, pendingCount: s.p,
+              theoreticalStatus: s.ok ? 'APROVADO' : 'REPROVADO',
+              theoreticalNotes: evalForm.theoreticalNotes,
+              operationalStatus: evalForm.operationalStatus,
+              operationalNotes: evalForm.operationalNotes,
+              questionResults: evalForm.drawn,
+            };
+          }
+
+          root.appendChild(el('button', {
+            type: 'button', className: 'btn btn-outline btn-full',
+            onClick: async () => { await copyText(buildFullText(reportObj())); showToast('Avaliação copiada!', 'ok'); },
+          }, 'COPIAR AVALIAÇÃO COMPLETA'));
+
+          const saveBtn = el('button', {
+            type: 'button', className: 'btn btn-red btn-full',
+            onClick: async () => {
+              saveBtn.disabled = true; saveBtn.textContent = 'SALVANDO NA PLANILHA...';
+              try {
+                const data = await rpc('saveEvaluation', {
+                  evaluationId: evalForm.editId,
+                  candidateName: evalForm.candidateName,
+                  candidateRank: evalForm.candidateRank,
+                  candidatePassportId: evalForm.candidatePassportId,
+                  candidateRole: evalForm.role,
+                  division: evalForm.division,
+                  evaluatorName: evalName,
+                  evaluatorQra: evalQra,
+                  theoreticalNotes: evalForm.theoreticalNotes,
+                  operationalStatus: evalForm.operationalStatus,
+                  operationalNotes: evalForm.operationalNotes,
+                  questionResults: evalForm.drawn,
+                });
+                applyData(data);
+                evalForm.editId = null;
+                stopEvalTimer();
+                showToast('Salvo na planilha (Avaliações + Efetivos)!', 'ok');
+                navigate('history');
+              } catch (err) {
+                saveBtn.disabled = false; saveBtn.textContent = 'SALVAR NA PLANILHA';
+                showToast(err.message);
+              }
+            },
+          }, evalForm.editId ? 'ATUALIZAR NA PLANILHA' : 'SALVAR NA PLANILHA');
+          root.appendChild(saveBtn);
+        }
+        return root;
+      }
+
+      function renderQuestions() {
+        const root = el('div', { className: 'stack-md' });
+        root.appendChild(topBar('home'));
+        root.appendChild(el('div', { className: 'section-header' },
+          el('span', { className: 'sector-code' }, 'SETOR OP-02'),
+          el('h1', { className: 'section-title' }, 'BANCO DE QUESTÕES')
+        ));
+        root.appendChild(state.adminUnlocked ? adminBanner() :
+          el('button', { type: 'button', className: 'btn btn-outline btn-full', onClick: () => promptAdminModal('Digite o PIN Admin para editar ou limpar perguntas.') }, 'DESBLOQUEAR ADMIN'));
+
+        const audit = DuplicateDetector.audit(state.questions);
+        if (audit.hasAnyDuplicates) {
+          const b = el('section', { className: 'tactical-card warn-border stack-sm' },
+            el('span', { className: 'sector-code', style: 'color:var(--amber-warn)' }, '⚠ AUDITORIA • REPETIÇÕES DETECTADAS'),
+            el('p', { className: 'section-subtitle', style: 'color:var(--text-main)' },
+              audit.redundantPromptCopyIds.length + ' cópia(s) repetida(s) • ' + audit.answerOnlyConflictCount + ' resposta(s) idêntica(s)'
+            ),
+            el('button', {
+              type: 'button', className: 'chip warn ' + (qState.onlyDup ? 'selected' : ''),
+              onClick: () => { qState.onlyDup = !qState.onlyDup; render(); },
+            }, qState.onlyDup ? 'MOSTRAR TODAS' : 'FILTRAR REPETIDAS')
+          );
+          if (audit.redundantPromptCopyIds.length && state.adminUnlocked) {
+            b.appendChild(el('button', {
+              type: 'button', className: 'btn btn-outline warn-border btn-full',
+              onClick: () => openModal({
+                title: 'LIMPAR REPETIDAS',
+                confirmLabel: 'REMOVER (' + audit.redundantPromptCopyIds.length + ')',
+                confirmTone: 'warn',
+                bodyNodes: [el('p', { className: 'section-subtitle' }, 'Remover cópias repetidas preservando o registro mais antigo na planilha?')],
+                onConfirm: async () => {
+                  const res = await rpc('deleteQuestionsBatch', audit.redundantPromptCopyIds);
+                  applyData(res.data); qState.onlyDup = false;
+                  showToast(res.removed + ' repetida(s) removida(s)!', 'ok');
+                  render();
+                  return true;
+                },
+              }),
+            }, 'LIMPAR REPETIDAS (' + audit.redundantPromptCopyIds.length + ')'));
+          }
+          root.appendChild(b);
+        }
+
+        CATEGORIES.forEach((cat) => {
+          const list = state.questions.filter((q) => q.category === cat.name);
+          const dupCnt = list.filter((q) => audit.duplicatePromptIds.has(q.id) || audit.duplicateAnswerIds.has(q.id)).length;
+          const sel = qState.cat === cat.name;
+          root.appendChild(el('button', {
+            type: 'button', className: 'menu-card ' + (sel ? 'featured' : ''),
+            style: 'flex-direction:column;align-items:stretch;gap:4px',
+            onClick: () => { qState.cat = cat.name; render(); },
+          },
+            el('div', { className: 'row-between' },
+              el('span', { className: 'sector-code' }, cat.code),
+              el('div', { className: 'row-gap', style: 'gap:6px' },
+                dupCnt ? el('span', { className: 'badge warn' }, dupCnt + ' REP.') : null,
+                el('span', { className: 'badge ' + (sel ? 'red' : '') }, list.length + ' PERGUNTAS')
+              )
+            ),
+            el('div', { className: 'menu-card-title' }, cat.title)
+          ));
+        });
+
+        function openQModal(initial) {
+          let prompt = initial?.prompt || ''; let answer = initial?.answer || '';
+          const pw = el('div', { className: 'alert-box warn', style: 'display:none' });
+          const aw = el('div', { className: 'alert-box warn', style: 'display:none' });
+          function chk() {
+            const mp = DuplicateDetector.findPromptMatch(prompt, state.questions, initial?.id);
+            pw.style.display = mp ? 'flex' : 'none';
+            if (mp) pw.textContent = 'Pergunta já existe em ' + getCategoryMeta(mp.category).title;
+            const ma = DuplicateDetector.findAnswerMatch(answer, state.questions, initial?.id);
+            aw.style.display = ma ? 'flex' : 'none';
+            if (ma) aw.textContent = 'Resposta idêntica já existe em ' + getCategoryMeta(ma.category).title;
+          }
+          chk();
+          openModal({
+            title: initial ? 'EDITAR PERGUNTA' : 'NOVA PERGUNTA',
+            confirmLabel: 'SALVAR',
+            bodyNodes: [
+              buildTextField({ label: 'PERGUNTA', value: prompt, multiline: true, onInput: (v) => { prompt = v; chk(); } }), pw,
+              buildTextField({ label: 'RESPOSTA', value: answer, multiline: true, onInput: (v) => { answer = v; chk(); } }), aw,
+            ],
+            onConfirm: async () => {
+              const data = await rpc('saveQuestion', { questionId: initial?.id || null, category: qState.cat, prompt, answer });
+              applyData(data); showToast('Pergunta salva!', 'ok'); render(); return true;
+            },
+          });
+        }
+
+        function openImport() {
+          let raw = '';
+          const prev = el('div', { className: 'tactical-card', style: 'display:none;padding:10px;background:var(--bg-input)' });
+          openModal({
+            title: 'IMPORTAR TEXTO',
+            confirmLabel: 'IMPORTAR',
+            bodyNodes: [
+              el('p', { className: 'section-subtitle' }, 'Formato "Pergunta | Resposta" ou "P: ... / R: ...". Repetidas serão ignoradas.'),
+              buildTextField({ label: 'CONTEÚDO', multiline: true, rows: 5, onInput: (v) => {
+                raw = v;
+                const p = DuplicateDetector.previewBulk(raw, state.questions);
+                prev.style.display = p.totalParsed ? 'block' : 'none';
+                prev.textContent = 'Detectadas: ' + p.totalParsed + ' • Novas: ' + p.uniqueNewCount + ' • Puladas: ' + p.duplicateCount;
+              } }),
+              prev,
+            ],
+            onConfirm: async () => {
+              const pairs = DuplicateDetector.parseBulk(raw);
+              const res = await rpc('importQuestions', qState.cat, pairs);
+              applyData(res.data);
+              showToast('Importadas ' + res.importedCount + ' nova(s); ' + res.skippedDuplicateCount + ' repetida(s) pulada(s).', 'ok');
+              render(); return true;
+            },
+          });
+        }
+
+        const catCard = el('section', { className: 'tactical-card red-top stack-md' });
+        if (state.adminUnlocked) {
+          catCard.appendChild(el('div', { className: 'row-gap' },
+            el('button', { type: 'button', className: 'btn btn-outline flex-1', onClick: openImport }, 'IMPORTAR TEXTO'),
+            el('button', { type: 'button', className: 'btn btn-red flex-1', onClick: () => openQModal(null) }, '+ ADICIONAR')
+          ));
+        }
+
+        const listBox = el('div', { className: 'stack-sm' });
+        function paintList() {
+          clear(listBox);
+          const ql = qState.search.trim().toLowerCase();
+          const filtered = state.questions
+            .filter((q) => q.category === qState.cat)
+            .filter((q) => !qState.onlyDup || audit.duplicatePromptIds.has(q.id) || audit.duplicateAnswerIds.has(q.id))
+            .filter((q) => !ql || q.prompt.toLowerCase().includes(ql) || q.answer.toLowerCase().includes(ql));
+          filtered.forEach((q, i) => {
+            const box = el('div', { className: 'stack-sm', style: 'padding:8px 0' });
+            if (audit.duplicatePromptIds.has(q.id) || audit.duplicateAnswerIds.has(q.id)) {
+              box.appendChild(el('div', { className: 'row-wrap' },
+                audit.duplicatePromptIds.has(q.id) ? el('span', { className: 'badge warn' }, 'PERGUNTA REPETIDA') : null,
+                audit.duplicateAnswerIds.has(q.id) ? el('span', { className: 'badge warn' }, 'RESPOSTA REPETIDA') : null
+              ));
+            }
+            box.appendChild(el('div', { className: 'row-between', style: 'align-items:flex-start' },
+              el('div', { className: 'flex-1 stack-sm', style: 'gap:4px' },
+                el('strong', {}, (i + 1) + '. ' + q.prompt),
+                el('span', { className: 'section-subtitle' }, 'R . ' + q.answer)
+              ),
+              state.adminUnlocked ? el('div', { className: 'row-gap', style: 'gap:2px' },
+                el('button', { type: 'button', className: 'icon-btn', onClick: () => openQModal(q) }, '✎'),
+                el('button', { type: 'button', className: 'icon-btn danger', onClick: async () => {
+                  const res = await rpc('deleteQuestion', q.id); applyData(res.data); showToast('Pergunta removida.', 'ok'); render();
+                } }, '🗑')
+              ) : null
+            ));
+            if (i < filtered.length - 1) box.appendChild(el('hr', { className: 'divider' }));
+            listBox.appendChild(box);
+          });
+        }
+        catCard.appendChild(buildTextField({ label: 'FILTRAR', value: qState.search, placeholder: 'Buscar pergunta ou resposta...', onInput: (v) => { qState.search = v; paintList(); } }));
+        paintList();
+        catCard.appendChild(listBox);
+        root.appendChild(catCard);
+        return root;
+      }
+
+      function renderHistory() {
+        const root = el('div', { className: 'stack-md' });
+        root.appendChild(topBar('home'));
+        root.appendChild(el('div', { className: 'section-header' },
+          el('span', { className: 'sector-code' }, 'SETOR OP-03'),
+          el('h1', { className: 'section-title' }, 'HISTÓRICO DE CANDIDATOS')
+        ));
+        if (state.adminUnlocked) root.appendChild(adminBanner());
+
+        const active = state.evaluations.filter((e) => !e.trashed);
+        const trashed = state.evaluations.filter((e) => e.trashed);
+
+        function openPermDel(ev) {
+          const linked = findLinkedPersonnel([ev], state.personnel);
+          let rmLink = false;
+          const nodes = [el('p', { className: 'section-subtitle' }, 'Excluir definitivamente "' + ev.candidateName + '" da planilha?')];
+          if (linked.length) {
+            const lbl = el('label', { className: 'check-box-card' });
+            const cb = el('input', { type: 'checkbox', onChange: (e) => { rmLink = e.target.checked; lbl.classList.toggle('checked', rmLink); } });
+            lbl.append(cb, el('span', {}, 'Remover também ' + ev.candidateName + ' da Lista de Efetivos (OP-05)'));
+            nodes.push(lbl);
+          }
+          openModal({
+            title: 'EXCLUIR PERMANENTEMENTE', confirmLabel: 'EXCLUIR', bodyNodes: nodes,
+            onConfirm: async () => {
+              const res = await rpc('deleteEvaluationsPermanentlyBatch', [ev.id], rmLink ? linked.map((m) => m.id) : []);
+              applyData(res.data); hState.expandedId = null;
+              showToast('Avaliação excluída definitivamente.', 'ok'); render(); return true;
+            },
+          });
+        }
+
+        function openEmptyTrash() {
+          const linked = findLinkedPersonnel(trashed, state.personnel);
+          let rmAll = false;
+          const nodes = [el('p', { className: 'section-subtitle' }, 'Excluir definitivamente todas as ' + trashed.length + ' avaliação(ões) da lixeira?')];
+          if (linked.length) {
+            const lbl = el('label', { className: 'check-box-card' });
+            const cb = el('input', { type: 'checkbox', onChange: (e) => { rmAll = e.target.checked; lbl.classList.toggle('checked', rmAll); } });
+            lbl.append(cb, el('span', {}, 'Remover também os ' + linked.length + ' membro(s) vinculados da Lista de Efetivos (OP-05)'));
+            nodes.push(lbl);
+          }
+          openModal({
+            title: 'ESVAZIAR LIXEIRA', confirmLabel: 'ESVAZIAR (' + trashed.length + ')', bodyNodes: nodes,
+            onConfirm: async () => {
+              const res = await rpc('deleteEvaluationsPermanentlyBatch', trashed.map((e) => e.id), rmAll ? linked.map((m) => m.id) : []);
+              applyData(res.data); hState.expandedId = null;
+              showToast('Lixeira esvaziada!', 'ok'); render(); return true;
+            },
+          });
+        }
+
+        root.appendChild(el('div', { className: 'tabs-row' },
+          el('button', { type: 'button', className: 'tab-btn ' + (!hState.trash ? 'active' : ''), onClick: () => { hState.trash = false; render(); } }, 'Avaliações (' + active.length + ')'),
+          el('button', { type: 'button', className: 'tab-btn ' + (hState.trash ? 'active' : ''), onClick: () => { hState.trash = true; render(); } }, 'Lixeira (' + trashed.length + ')')
+        ));
+
+        if (hState.trash && trashed.length) {
+          root.appendChild(el('button', {
+            type: 'button', className: 'btn btn-outline red-border btn-full',
+            onClick: () => state.adminUnlocked ? openEmptyTrash() : promptAdminModal('Apenas o Admin pode esvaziar a lixeira.', openEmptyTrash),
+          }, 'ESVAZIAR LIXEIRA (' + trashed.length + ')'));
+        }
+
+        const listBox = el('div', { className: 'stack-sm' });
+        function paint() {
+          clear(listBox);
+          const base = hState.trash ? trashed : active;
+          const ql = hState.search.trim().toLowerCase();
+          const filtered = base.filter((e) => !ql || e.candidateName.toLowerCase().includes(ql) || e.candidateRank.toLowerCase().includes(ql));
+          if (!filtered.length) {
+            listBox.appendChild(el('div', { className: 'tactical-card' }, el('p', { className: 'section-subtitle' }, hState.trash ? 'Lixeira vazia.' : 'Nenhuma avaliação encontrada.')));
+            return;
+          }
+          filtered.forEach((ev) => {
+            const exp = hState.expandedId === ev.id;
+            const dateText = formatDatePtBr(ev.createdAt);
+            const card = el('article', { className: 'tactical-card stack-sm ' + (exp ? 'highlight' : '') });
+            card.appendChild(el('div', { className: 'row-between' },
+              el('button', {
+                type: 'button', className: 'flex-1 stack-sm', style: 'background:transparent;border:0;color:var(--text-main);text-align:left;cursor:pointer;gap:2px',
+                onClick: () => { hState.expandedId = exp ? null : ev.id; paint(); },
+              },
+                el('span', { className: 'sector-code' }, ev.division),
+                el('strong', { style: 'font-family:var(--font-display);font-size:17px' }, ev.candidateName),
+                el('span', { className: 'section-subtitle' }, ev.candidateRank + ' • ' + dateText)
+              ),
+              el('div', { className: 'row-gap', style: 'gap:2px' },
+                !ev.trashed
+                  ? el('button', { type: 'button', className: 'icon-btn danger', title: 'Mover para Lixeira', onClick: () => openModal({
+                      title: 'MOVER PARA LIXEIRA', confirmLabel: 'MOVER',
+                      bodyNodes: [el('p', { className: 'section-subtitle' }, 'Enviar avaliação de ' + ev.candidateName + ' para a lixeira?')],
+                      onConfirm: async () => { applyData(await rpc('setEvaluationTrashed', ev.id, true)); showToast('Movida para a lixeira.', 'ok'); render(); return true; },
+                    }) }, '🗑')
+                  : [
+                      el('button', { type: 'button', className: 'icon-btn ok', title: 'Restaurar', onClick: async () => { applyData(await rpc('setEvaluationTrashed', ev.id, false)); showToast('Restaurada!', 'ok'); render(); } }, '↩'),
+                      el('button', { type: 'button', className: 'icon-btn danger', title: 'Excluir Permanentemente', onClick: () => state.adminUnlocked ? openPermDel(ev) : promptAdminModal('Apenas o Admin pode excluir definitivamente.', () => openPermDel(ev)) }, '✖'),
+                    ],
+                el('button', { type: 'button', className: 'icon-btn', onClick: () => { hState.expandedId = exp ? null : ev.id; paint(); } }, exp ? '▲' : '▼')
+              )
+            ));
+            if (exp) {
+              const rData = {
+                candidateName: ev.candidateName, candidateRank: ev.candidateRank, candidatePassportId: ev.candidatePassportId,
+                candidateRole: ev.candidateRole, division: ev.division, evaluatorName: ev.evaluatorName, evaluatorQra: ev.evaluatorQra,
+                dateText, scorePercent: ev.theoreticalScorePercent, correctCount: ev.correctCount, wrongCount: ev.wrongCount,
+                pendingCount: ev.pendingCount, theoreticalStatus: ev.theoreticalStatus, theoreticalNotes: ev.theoreticalNotes,
+                operationalStatus: ev.operationalStatus, operationalNotes: ev.operationalNotes, questionResults: ev.questionResults,
+              };
+              card.append(
+                el('hr', { className: 'divider' }),
+                el('div', { className: 'row-wrap' },
+                  el('span', { className: 'badge ' + (ev.theoreticalStatus === 'APROVADO' ? 'green' : 'red') }, 'TEÓRICA: ' + ev.theoreticalStatus + ' (' + ev.theoreticalScorePercent + '%)'),
+                  el('span', { className: 'badge ' + getOpStatusMeta(ev.operationalStatus).tone }, 'OPERACIONAL: ' + getOpStatusMeta(ev.operationalStatus).label)
+                ),
+                el('div', { className: 'row-gap' },
+                  el('button', { type: 'button', className: 'btn btn-outline btn-sm flex-1', onClick: async () => { await copyText(buildSummaryText(rData)); showToast('Resumo copiado!', 'ok'); } }, 'COPIAR RESUMO'),
+                  el('button', { type: 'button', className: 'btn btn-outline btn-sm flex-1', onClick: async () => { await copyText(buildFullText(rData)); showToast('Completa copiada!', 'ok'); } }, 'COPIAR COMPLETA')
+                ),
+                !ev.trashed ? el('button', {
+                  type: 'button', className: 'btn btn-outline btn-sm btn-full',
+                  onClick: () => {
+                    Object.assign(evalForm, {
+                      editId: ev.id, candidateName: ev.candidateName, candidateRank: ev.candidateRank,
+                      candidatePassportId: ev.candidatePassportId || '', role: getRoleMeta(ev.candidateRole).name,
+                      division: ev.division, theoreticalNotes: ev.theoreticalNotes || '',
+                      operationalStatus: ev.operationalStatus || 'EM_AVALIACAO', operationalNotes: ev.operationalNotes || '',
+                      started: true, drawn: (ev.questionResults || []).map((x) => ({ ...x })),
+                    });
+                    navigate('eval');
+                  },
+                }, 'EDITAR AVALIAÇÃO') : null
+              );
+            }
+            listBox.appendChild(card);
+          });
+        }
+        root.appendChild(buildTextField({ label: 'PESQUISAR', value: hState.search, placeholder: 'Nome ou patente', onInput: (v) => { hState.search = v; paint(); } }));
+        paint();
+        root.appendChild(listBox);
+        return root;
+      }
+
+      function renderSettings() {
+        const root = el('div', { className: 'stack-md' });
+        root.appendChild(topBar('home'));
+        root.appendChild(el('div', { className: 'section-header' }, el('span', { className: 'sector-code' }, 'SETOR OP-04'), el('h1', { className: 'section-title' }, 'CONFIGURAÇÕES')));
+        const divOpts = state.divisions.length ? state.divisions.map((d) => d.name) : ['OP RAIO', 'OP ROTA'];
+
+        if (!sState.timerMode) sState.timerMode = state.settings.timerMode || 'REGRESSIVO';
+        if (!sState.timerMins) sState.timerMins = Number(state.settings.timerDurationMinutes || 15);
+
+        const timerCard = el('section', { className: 'tactical-card red-top stack-md' },
+          el('span', { className: 'sector-code' }, 'CRONÔMETRO PADRÃO'),
+          el('div', { className: 'tabs-row' },
+            el('button', { type: 'button', className: 'tab-btn ' + (sState.timerMode === 'REGRESSIVO' ? 'active' : ''), onClick: () => { sState.timerMode = 'REGRESSIVO'; render(); } }, 'REGRESSIVO'),
+            el('button', { type: 'button', className: 'tab-btn ' + (sState.timerMode === 'PROGRESSIVO' ? 'active' : ''), onClick: () => { sState.timerMode = 'PROGRESSIVO'; render(); } }, 'PROGRESSIVO')
+          ),
+          el('div', { className: 'row-wrap' }, [5, 10, 15, 20, 30].map((p) => el('button', { type: 'button', className: 'chip ' + (sState.timerMins === p ? 'selected' : ''), onClick: () => { sState.timerMins = p; render(); } }, p + ' MIN'))),
+          el('button', { type: 'button', className: 'btn btn-red btn-full', onClick: async () => {
+            applyData(await rpc('updateSettings', { timerMode: sState.timerMode, timerDurationMinutes: sState.timerMins }));
+            showToast('Cronômetro salvo na planilha!', 'ok'); render();
+          } }, 'SALVAR CRONÔMETRO')
+        );
+        root.appendChild(timerCard);
+
+        // Instructor Card
+        const instCard = el('section', { className: 'tactical-card red-top stack-md' }, el('span', { className: 'sector-code' }, 'PERFIL DO INSTRUTOR'));
+        if (state.activeInstructor && !sState.editInst) {
+          const a = state.activeInstructor;
+          instCard.append(
+            el('div', { className: 'tactical-card highlight stack-sm', style: 'background:var(--bg-input)' },
+              el('strong', {}, '✓ ' + a.fullName),
+              el('span', { className: 'section-subtitle' }, 'QRA ' + a.qra + ' • ' + a.role + ' • ' + a.division)
+            ),
+            el('div', { className: 'row-gap' },
+              el('button', { type: 'button', className: 'btn btn-outline flex-1', onClick: () => { sState.editInst = a; sState.createMode = true; render(); } }, 'EDITAR'),
+              el('button', { type: 'button', className: 'btn btn-outline flex-1', onClick: async () => { applyData(await rpc('setActiveInstructorId', null)); render(); } }, 'SAIR')
+            )
+          );
+        } else {
+          instCard.appendChild(el('div', { className: 'tabs-row' },
+            el('button', { type: 'button', className: 'tab-btn ' + (sState.createMode ? 'active' : ''), onClick: () => { sState.createMode = true; render(); } }, 'CRIAR PERFIL'),
+            el('button', { type: 'button', className: 'tab-btn ' + (!sState.createMode ? 'active' : ''), onClick: () => { sState.editInst = null; sState.createMode = false; render(); } }, 'ACESSAR PERFIL')
+          ));
+          if (sState.createMode) {
+            const ed = sState.editInst;
+            let fullName = ed?.fullName || '', qra = ed?.qra || '', rank = ed?.rank || '', div = ed?.division || divOpts[0], role = ed?.role || '', pin = ed?.pinCode || '';
+            instCard.append(
+              buildTextField({ label: 'NOME COMPLETO', value: fullName, onInput: (v) => { fullName = v; } }),
+              buildTextField({ label: 'QRA', value: qra, onInput: (v) => { qra = v; } }),
+              buildTextField({ label: 'PATENTE', value: rank, onInput: (v) => { rank = v; } }),
+              buildSelectField({ label: 'DIVISÃO', value: div, options: divOpts, onChange: (v) => { div = v; } }),
+              buildTextField({ label: 'FUNÇÃO', value: role, onInput: (v) => { role = v; } }),
+              buildTextField({ label: 'SENHA DO PERFIL (MÍN. 4)', type: 'password', value: pin, onInput: (v) => { pin = v; } }),
+              el('button', { type: 'button', className: 'btn btn-red btn-full', onClick: async () => {
+                try {
+                  const res = await rpc('saveInstructor', { instructorId: ed?.id || null, fullName, qra, rank, division: div, role, pinCode: pin });
+                  applyData(res.data); sState.editInst = null; showToast('Perfil salvo!', 'ok'); render();
+                } catch (err) { showToast(err.message); }
+              } }, 'SALVAR PERFIL')
+            );
+          } else if (state.instructors.length) {
+            if (!sState.loginId) sState.loginId = state.instructors[0].id;
+            instCard.append(
+              buildSelectField({ label: 'INSTRUTOR', value: sState.loginId, options: state.instructors.map((i) => ({ value: i.id, label: i.fullName + ' (' + i.qra + ')' })), onChange: (v) => { sState.loginId = v; } }),
+              buildTextField({ label: 'SENHA DO PERFIL', type: 'password', value: sState.loginPin, onInput: (v) => { sState.loginPin = v; } }),
+              el('button', { type: 'button', className: 'btn btn-red btn-full', onClick: async () => {
+                const inst = state.instructors.find((i) => i.id === sState.loginId);
+                if (!inst || inst.pinCode !== sState.loginPin.trim()) { showToast('Senha incorreta.'); return; }
+                applyData(await rpc('setActiveInstructorId', inst.id)); sState.loginPin = ''; showToast('Conectado!', 'ok'); render();
+              } }, 'ACESSAR PERFIL')
+            );
+          } else {
+            instCard.appendChild(el('p', { className: 'section-subtitle' }, 'Nenhum instrutor cadastrado ainda.'));
+          }
+        }
+        root.appendChild(instCard);
+
+        // Admin Card
+        const adminCard = el('section', { className: 'tactical-card red-top stack-md' }, el('span', { className: 'sector-code' }, 'ADMINISTRADOR'));
+        if (!state.adminUnlocked) {
+          adminCard.append(
+            buildTextField({ label: 'PIN MESTRE', type: 'password', value: sState.adminPin, onInput: (v) => { sState.adminPin = v; } }),
+            el('button', { type: 'button', className: 'btn btn-red btn-full', onClick: () => { if (unlockAdmin(sState.adminPin)) sState.adminPin = ''; } }, 'DESBLOQUEAR ADMIN')
+          );
+        } else {
+          adminCard.append(adminBanner());
+          adminCard.append(el('button', { type: 'button', className: 'btn btn-outline btn-full', onClick: () => {
+            let np = '';
+            openModal({
+              title: 'ALTERAR PIN MESTRE', confirmLabel: 'SALVAR',
+              bodyNodes: [buildTextField({ label: 'NOVO PIN (MÍN. 4)', type: 'password', onInput: (v) => { np = v; } })],
+              onConfirm: async () => {
+                if (np.trim().length < 4) return false;
+                applyData(await rpc('updateSettings', { adminPin: np.trim() })); showToast('PIN alterado!', 'ok'); return true;
+              },
+            });
+          } }, 'ALTERAR PIN MESTRE'));
+          adminCard.append(el('button', { type: 'button', className: 'btn btn-red btn-full', onClick: () => {
+            let dn = '';
+            openModal({
+              title: 'NOVA DIVISÃO', confirmLabel: 'CRIAR',
+              bodyNodes: [buildTextField({ label: 'NOME DA DIVISÃO', onInput: (v) => { dn = v; } })],
+              onConfirm: async () => { applyData(await rpc('saveDivision', dn)); showToast('Divisão criada!', 'ok'); render(); return true; },
+            });
+          } }, '+ NOVA DIVISÃO'));
+          state.divisions.forEach((d) => {
+            adminCard.appendChild(el('div', { className: 'tactical-card row-between', style: 'background:var(--bg-input);padding:10px' },
+              el('strong', {}, d.name),
+              el('button', { type: 'button', className: 'icon-btn danger', onClick: async () => { applyData(await rpc('deleteDivision', d.id)); render(); } }, '🗑')
+            ));
+          });
+        }
+        root.appendChild(adminCard);
+        return root;
+      }
+
+      function renderRoster() {
+        const root = el('div', { className: 'stack-md' });
+        root.appendChild(topBar('home'));
+        root.appendChild(el('div', { className: 'section-header' }, el('span', { className: 'sector-code' }, 'SETOR OP-05'), el('h1', { className: 'section-title' }, 'LISTA DE EFETIVOS')));
+        const divOpts = [...new Set([...state.divisions.map((d) => d.name), ...state.personnel.map((p) => p.division)].filter(Boolean))];
+        if (!divOpts.length) divOpts.push('OP RAIO', 'OP ROTA');
+
+        function openMemberModal(initial) {
+          let fullName = initial?.fullName || '', rank = initial?.rank || '', passportId = initial?.passportId || '';
+          let division = initial?.division || rState.divFilter || divOpts[0];
+          let role = initial ? getRoleMeta(initial.role).name : 'EFETIVO';
+          let status = initial ? getStatusMeta(initial.status).name : 'ATIVO';
+          openModal({
+            title: initial ? 'EDITAR EFETIVO' : 'ADICIONAR EFETIVO', confirmLabel: 'SALVAR',
+            bodyNodes: [
+              buildTextField({ label: 'NOME COMPLETO', value: fullName, onInput: (v) => { fullName = v; } }),
+              buildTextField({ label: 'PATENTE', value: rank, onInput: (v) => { rank = v; } }),
+              buildTextField({ label: 'ID / PASSAPORTE', value: passportId, onInput: (v) => { passportId = v; } }),
+              buildSelectField({ label: 'DIVISÃO', value: division, options: divOpts, onChange: (v) => { division = v; } }),
+              buildSelectField({ label: 'FUNÇÃO', value: role, options: ROLES.map((r) => ({ value: r.name, label: r.label })), onChange: (v) => { role = v; } }),
+              buildSelectField({ label: 'STATUS', value: status, options: STATUSES.map((s) => ({ value: s.name, label: s.label })), onChange: (v) => { status = v; } }),
+            ],
+            onConfirm: async () => {
+              applyData(await rpc('savePersonnel', { personnelId: initial?.id || null, fullName, rank, passportId, role, status, division }));
+              showToast('Efetivo salvo!', 'ok'); render(); return true;
+            },
+          });
+        }
+
+        if (state.adminUnlocked) {
+          root.appendChild(adminBanner());
+          root.appendChild(el('div', { className: 'row-gap' },
+            el('button', { type: 'button', className: 'btn btn-red flex-1', onClick: () => openMemberModal(null) }, '+ EFETIVO'),
+            el('button', { type: 'button', className: 'btn btn-outline flex-1', onClick: async () => {
+              const res = await rpc('syncPersonnelFromEvaluationsRpc'); applyData(res.data); showToast(res.count + ' sincronizado(s)!', 'ok'); render();
+            } }, '↻ SINCRONIZAR')
+          ));
+        } else {
+          root.appendChild(el('button', { type: 'button', className: 'btn btn-outline btn-full', onClick: () => promptAdminModal('Desbloqueie o PIN Admin para gerenciar efetivos.') }, 'DESBLOQUEAR ADMIN'));
+        }
+
+        const dyn = el('div', { className: 'stack-md' });
+        function paint() {
+          clear(dyn);
+          const ql = rState.search.trim().toLowerCase();
+          const divF = state.personnel.filter((m) => !rState.divFilter || m.division.toUpperCase() === rState.divFilter.toUpperCase());
+          const filtered = divF
+            .filter((m) => !rState.roleFilter || getRoleMeta(m.role).name === rState.roleFilter)
+            .filter((m) => !rState.statusFilter || getStatusMeta(m.status).name === rState.statusFilter)
+            .filter((m) => !ql || m.fullName.toLowerCase().includes(ql) || m.rank.toLowerCase().includes(ql) || String(m.passportId || '').toLowerCase().includes(ql));
+
+          dyn.appendChild(el('div', { className: 'row-wrap' },
+            el('button', { type: 'button', className: 'chip ' + (!rState.divFilter ? 'selected' : ''), onClick: () => { rState.divFilter = null; paint(); } }, 'TODAS (' + state.personnel.length + ')'),
+            divOpts.map((d) => el('button', { type: 'button', className: 'chip ' + (rState.divFilter === d ? 'selected' : ''), onClick: () => { rState.divFilter = d; paint(); } }, d))
+          ));
+
+          const dept = state.settings.departmentName || DEFAULTS.DEFAULT_DEPARTMENT_NAME;
+          const previewText = buildRosterText(rState.divFilter, dept, rState.includeAway, filtered);
+          if (filtered.length) {
+            dyn.appendChild(el('div', { className: 'row-gap' },
+              el('button', { type: 'button', className: 'btn btn-outline flex-1', onClick: async () => { await copyText(previewText); showToast('Lista copiada!', 'ok'); } }, 'COPIAR LISTA'),
+              el('button', { type: 'button', className: 'btn btn-outline flex-1', onClick: () => { rState.showPreview = !rState.showPreview; paint(); } }, rState.showPreview ? 'OCULTAR PRÉVIA' : 'PRÉ-VISUALIZAR')
+            ));
+            if (rState.showPreview) dyn.appendChild(el('pre', { className: 'mono-preview' }, previewText));
+          }
+
+          filtered.forEach((m) => {
+            const rm = getRoleMeta(m.role);
+            const sm = getStatusMeta(m.status);
+            dyn.appendChild(el('article', { className: 'tactical-card row-between' },
+              el('div', { className: 'flex-1 stack-sm', style: 'gap:4px' },
+                el('div', { className: 'row-wrap' },
+                  el('span', { className: 'sector-code' }, m.division),
+                  el('span', { className: 'badge ' + (rm.name.includes('COMANDO') ? 'red' : (rm.name.includes('AUXILIAR') ? 'warn' : 'green')) }, rm.label),
+                  el('span', { className: 'badge ' + (sm.name === 'ATIVO' ? 'green' : 'warn') }, sm.label)
+                ),
+                el('strong', {}, m.fullName),
+                el('span', { className: 'section-subtitle' }, 'PATENTE: ' + m.rank + (m.passportId ? ' • ID: ' + m.passportId : ''))
+              ),
+              state.adminUnlocked ? el('div', { className: 'row-gap', style: 'gap:2px' },
+                el('button', { type: 'button', className: 'icon-btn', onClick: () => openMemberModal(m) }, '✎'),
+                el('button', { type: 'button', className: 'icon-btn danger', onClick: async () => { applyData(await rpc('deletePersonnel', m.id)); showToast('Efetivo removido.', 'ok'); render(); } }, '🗑')
+              ) : null
+            ));
+          });
+        }
+        root.appendChild(buildTextField({ label: 'PESQUISAR', value: rState.search, placeholder: 'Nome, patente ou ID...', onInput: (v) => { rState.search = v; paint(); } }));
+        paint();
+        root.appendChild(dyn);
+        return root;
+      }
+
+      function render() {
+        clear(appRoot);
+        if (state.loading) {
+          appRoot.appendChild(el('div', { className: 'boot-loader' }, el('div', { className: 'boot-spinner' }), el('p', { className: 'mono-label' }, 'CARREGANDO PLANILHA...')));
+          return;
+        }
+        if (state.route === 'eval') appRoot.appendChild(renderEval());
+        else if (state.route === 'questions') appRoot.appendChild(renderQuestions());
+        else if (state.route === 'history') appRoot.appendChild(renderHistory());
+        else if (state.route === 'settings') appRoot.appendChild(renderSettings());
+        else if (state.route === 'roster') appRoot.appendChild(renderRoster());
+        else appRoot.appendChild(renderHome());
+      }
+
+      rpc('getBootstrapData')
+        .then((data) => {
+          state.loading = false;
+          applyData(data);
+          render();
+        })
+        .catch((err) => {
+          state.loading = false;
+          clear(appRoot);
+          appRoot.appendChild(el('div', { className: 'tactical-card red-top stack-sm', style: 'margin-top:24px' },
+            el('span', { className: 'sector-code' }, 'ERRO DE CONEXÃO'),
+            el('p', { className: 'section-subtitle' }, err.message)
+          ));
+        });
+    })();
+  </script>
+</body>
+</html>
